@@ -88,7 +88,7 @@ export class Session {
     this.buffers = new TrackBuffers(this.totalSamples);
     this.store = new SegmentStore();
     this.decoder = new IncrementalDecoder(this.store, this.buffers, (p) => this.onDecodeProgress(p));
-    this.settings = { enabled: true, vocalLevel: 0, semitones: 0, modelId: engine.registry.default, quality: 'high' };
+    this.settings = { enabled: true, vocalLevel: 0, semitones: 0, modelId: engine.registry.default, quality: 'balanced' };
     this.controller = null;
     this.capturePorts = new Map(); // port -> { id }
     this.embed = { active: false, failed: false, ended: false, reason: null };
@@ -153,13 +153,13 @@ export class Session {
     this.settingsChanged(prevSettings);
     // whatever goes wrong below, the controller must hear 'plan' (it holds captured audio until it
     // does) and the status timer must run (or the panel stays on "Starting…" with no way to tell)
-    try { this.engine.setActive(this); } catch (e) { console.error('[VocalRemover] could not activate the session', e); }
+    try { this.engine.setActive(this); } catch (e) { console.error('[Sing] could not activate the session', e); }
     const needCapture = !this.decoder.isComplete();
     this.send({ type: 'plan', needCapture });
     try {
       if (needCapture) this.decoder.pump();
       this.ensureProcessing();
-    } catch (e) { console.error('[VocalRemover] could not start decoding or processing', e); }
+    } catch (e) { console.error('[Sing] could not start decoding or processing', e); }
     this.startTimers();
     this.broadcastState(true);
   }
@@ -218,7 +218,7 @@ export class Session {
       case 'seg': this.ingestSegment('main:' + m.key, 'main', m); break;
       case 'sb-reset': case 'discontinuity': this.store.reset('main:' + m.key); break;
       case 'embed-started': this.embed.active = true; this.embed.failed = false; this.embed.kind = m.kind || 'iframe'; this.embed.lastProgress = Date.now(); this.broadcastState(true); break;
-      case 'embed-failed': this.embed.active = false; this.embed.failed = true; this.embed.reason = m.reason || null; console.debug('[VocalRemover] background fetch unavailable:', this.embed.reason); this.broadcastState(true); break;
+      case 'embed-failed': this.embed.active = false; this.embed.failed = true; this.embed.reason = m.reason || null; console.debug('[Sing] background fetch unavailable:', this.embed.reason); this.broadcastState(true); break;
       case 'throttle': this.forwardToCapture({ type: 'throttle', on: !!m.on }); break;
       case 'clear-cache': this.engine.cache.clear(); break;
       case 'bye': this.detachController(this.controller); break;
@@ -397,7 +397,7 @@ export class Session {
       this.pushMode = true;
       this.pushedMix = new Uint8Array(this.buffers.numBlocks);
       this.pushedInst = new Uint8Array(this.buffers.numBlocks);
-      console.warn('[VocalRemover] the playback thread cannot see the shared audio stores (it sees',
+      console.warn('[Sing] the playback thread cannot see the shared audio stores (it sees',
         info.mixSeen, 'mixture and', info.instSeen, 'processed blocks of', mine.mix, '/', mine.inst, '); copying to it instead');
     }
     this.pushBlocks('mix');
@@ -434,7 +434,7 @@ export class Session {
     // pause that never reached it: it was playing on past the pause point into whatever was
     // decoded there -- snippets and fragments under a paused video. Tell it again.
     if (info.playing && this.lastSync && !this.lastSync.playing && this.engine.active === this) {
-      console.warn('[VocalRemover] the playback thread was still playing with the video paused; pausing it');
+      console.warn('[Sing] the playback thread was still playing with the video paused; pausing it');
       this.engine.player.sync(this, { ...this.lastSync, mediaTime: this.currentPosition(), wall: Date.now(), playing: false });
       this.silentSince = 0;
       return;
@@ -487,7 +487,7 @@ export class Session {
     if (Math.abs(off) <= CLOCK_TOLERANCE_S) { this.clockMisses = 0; return; }
     if (++this.clockMisses < 2) return;
     this.clockMisses = 0;
-    console.warn('[VocalRemover] the playback thread was', off.toFixed(2), 's off the video; re-synchronising');
+    console.warn('[Sing] the playback thread was', off.toFixed(2), 's off the video; re-synchronising');
     this.resync();
   }
 
@@ -500,7 +500,7 @@ export class Session {
   handBack(now, reason, info) {
     this.silenceUntil = now + 10000;
     this.silentReason = reason;
-    console.warn('[VocalRemover] handing audio back to the page:', reason, info || '');
+    console.warn('[Sing] handing audio back to the page:', reason, info || '');
     this.setTakeover(false);
     this.broadcastState(true);
   }
@@ -593,7 +593,7 @@ export class Session {
     const n = this.clearInstrumental(runs);
     if (!n) return 0;
     this.reprocessCount = (this.reprocessCount || 0) + 1;
-    console.warn('[VocalRemover] processing', n, 'blocks again:', reason);
+    console.warn('[Sing] processing', n, 'blocks again:', reason);
     // twice is a pattern: the backend is not to be trusted on this machine
     if (this.reprocessCount >= 2) this.engine.separator.suspectBackend(reason);
     this.engine.separator.reprocess(this);
@@ -608,7 +608,7 @@ export class Session {
   }
 
   jobParams() {
-    const q = QUALITY[this.settings.quality] || QUALITY.high;
+    const q = QUALITY[this.settings.quality] || QUALITY.balanced;
     return { modelId: this.settings.modelId, overlap: q.overlap, denoise: q.denoise, totalSamples: this.totalSamples, blockSize: BLOCK_SIZE, priorityBlock: this.lastPriorityBlock, playing: !!this.lastPacePlaying, ...this.buffers.shareable() };
   }
 
@@ -622,7 +622,7 @@ export class Session {
       case 'done': this.jobState = 'done'; this.dirtyInst = true; this.persist(); break;
       case 'cancelled': this.jobState = 'idle'; break;
       case 'error': this.jobState = 'error'; this.error = m.message; break;
-      case 'log': console.info('[VocalRemover worker]', m.message); break;
+      case 'log': console.info('[Sing worker]', m.message); break;
       default: break;
     }
     this.broadcastState(true);
@@ -666,7 +666,7 @@ export class Session {
         if (this.decoder.isComplete()) this.decoder.captureComplete = true;
         cache.touch(this.mixKey);
       }
-    } catch (e) { console.warn('[VocalRemover] mix cache load failed', e); }
+    } catch (e) { console.warn('[Sing] mix cache load failed', e); }
     await this.loadInstFromCache();
   }
 
@@ -688,19 +688,19 @@ export class Session {
         // an entry saved by an earlier version (or by a backend that failed without a word) can
         // hold empty stretches marked finished: those are processed again rather than trusted
         const cleared = this.clearInstrumental(this.findFailedRuns());
-        if (cleared) console.warn('[VocalRemover] the cached instrumental had', cleared, 'blocks of empty output; they are processed again');
+        if (cleared) console.warn('[Sing] the cached instrumental had', cleared, 'blocks of empty output; they are processed again');
         this.fromCache = this.complete;
         this.engine.cache.touch(this.instKey);
         if (this.engine.active === this) this.engine.player.bind(this);
       } else this.fromCache = false;
-    } catch (e) { console.warn('[VocalRemover] inst cache load failed', e); }
+    } catch (e) { console.warn('[Sing] inst cache load failed', e); }
     this.outputFor = want;
   }
 
   /** One persist at a time; a request made meanwhile runs once the current one is done. */
   persist() {
     if (this.persisting) { this.persistAgain = true; return this.persisting; }
-    this.persisting = this._persistNow().catch((e) => console.warn('[VocalRemover] persist failed', e)).finally(() => {
+    this.persisting = this._persistNow().catch((e) => console.warn('[Sing] persist failed', e)).finally(() => {
       this.persisting = null;
       if (this.persistAgain) { this.persistAgain = false; this.persist(); }
     });
@@ -792,7 +792,7 @@ export class Session {
         detail = `Audio output is not working (${why}); trying to restart it. The original audio plays meanwhile.`;
       } else if (this.silentReason && Date.now() < this.silenceUntil) detail = `Playing the original audio: ${this.silentReason}.`;
     }
-    return { phase, message, detail, backend: this.backend, speed: this.speed, duration: this.duration, captured, decoded, processed, fromCache: this.fromCache, capturedPct, processedPct };
+    return { phase, message, detail, backend: this.backend, speed: this.speed, duration: this.duration, captured, decoded, processed, fromCache: this.fromCache, capturedPct, processedPct, playhead: this.currentPosition() };
   }
 
   broadcastState(force) {

@@ -32,7 +32,7 @@ export class SeparatorClient {
 
   /** Replace the worker and put the interrupted job back at the front of the queue. */
   restartWorker(reason) {
-    console.warn('[VocalRemover] restarting the separation worker:', reason);
+    console.warn('[Sing] restarting the separation worker:', reason);
     try { this.worker.terminate(); } catch (e) { /* ignore */ }
     const interrupted = this.current;
     this.current = null;
@@ -55,7 +55,7 @@ export class SeparatorClient {
     const idle = Date.now() - this.lastEventAt;
     if (idle > limit) {
       // a model that cannot even load twice in a row is not going to on this backend
-      if (s.jobState === 'loading' && ++this.loadingStalls >= 2 && !this.forceWasm) { this.forceWasm = true; console.warn('[VocalRemover] the model would not load on WebGPU; switching to WebAssembly'); }
+      if (s.jobState === 'loading' && ++this.loadingStalls >= 2 && !this.forceWasm) { this.forceWasm = true; console.warn('[Sing] the model would not load on WebGPU; switching to WebAssembly'); }
       this.restartWorker(`no progress for ${Math.round(idle / 1000)} s while ${s.jobState}`);
     }
   }
@@ -105,7 +105,7 @@ export class SeparatorClient {
   suspectBackend(reason) {
     if (this.forceWasm) return;
     this.forceWasm = true;
-    console.warn('[VocalRemover] the separation backend produced empty output repeatedly; switching to WebAssembly:', reason);
+    console.warn('[Sing] the separation backend produced empty output repeatedly; switching to WebAssembly:', reason);
     this.restartWorker('backend suspected: ' + reason);
   }
 
@@ -133,7 +133,7 @@ export class SeparatorClient {
   }
 
   onMessage(m) {
-    if (m.type === 'log') { console.info('[VocalRemover worker]', m.message); return; }
+    if (m.type === 'log') { console.info('[Sing worker]', m.message); return; }
     const session = this.current && this.current.jobId === m.jobId ? this.current : null;
     if (!session) return;
     this.lastEventAt = Date.now();
@@ -154,7 +154,7 @@ export class SeparatorClient {
       session.errorChunks = session.processedChunks || 0;
       if (session.jobErrors <= 2) {
         if (session.jobErrors === 2) this.forceWasm = true;
-        console.warn('[VocalRemover] separation failed:', m.message, this.forceWasm ? '- retrying on WebAssembly' : '- retrying');
+        console.warn('[Sing] separation failed:', m.message, this.forceWasm ? '- retrying on WebAssembly' : '- retrying');
         session.jobState = 'idle';
         this.current = null;
         this._settle(session);

@@ -61,7 +61,7 @@ export class TrackCache {
       if (!record) return null;
       for (const [k, v] of Object.entries(record)) if (v instanceof Blob) record[k] = await v.arrayBuffer();
       return record;
-    } catch (e) { console.warn('[VocalRemover] cache load failed', e); return null; }
+    } catch (e) { console.warn('[Sing] cache load failed', e); return null; }
   }
 
   async touch(key) {
@@ -86,7 +86,7 @@ export class TrackCache {
       });
       await this.evict();
       return true;
-    } catch (e) { console.warn('[VocalRemover] cache save failed', e); return false; }
+    } catch (e) { console.warn('[Sing] cache save failed', e); return false; }
   }
 
   async evict(limitBytes = this.limitBytes) {
@@ -112,7 +112,7 @@ export class TrackCache {
       const all = await this._tx('readonly', [STORE], (tx) => tx.objectStore(STORE).getAllKeys());
       const stale = (all || []).filter((k) => typeof k === 'string' && !k.startsWith(prefix));
       for (const k of stale) await this._delete(k);
-      if (stale.length) console.info('[VocalRemover] dropped', stale.length, 'cached tracks from an older version');
+      if (stale.length) console.info('[Sing] dropped', stale.length, 'cached tracks from an older version');
     } catch (e) { /* ignore */ }
   }
 

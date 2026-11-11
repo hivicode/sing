@@ -2,21 +2,375 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Sing but YTM</title>
+<title>Sing</title>
 <style>
-  body { font: 13px/1.45 "Roboto", Arial, sans-serif; margin: 0; padding: 14px 16px; width: 300px; color: #0f0f0f; background: #fff; }
-  @media (prefers-color-scheme: dark) { body { color: #f1f1f1; background: #212121; } }
-  h1 { font-size: 15px; margin: 0 0 8px; }
-  p { margin: 6px 0; }
-  .muted { opacity: .7; }
-  code { font-size: 12px; }
+  :root {
+    --bg: #ffffff;
+    --card-bg: rgba(0, 0, 0, 0.04);
+    --field-bg: #ffffff;
+    --layer: rgba(0, 0, 0, 0.1);
+    --fg: #0f0f0f;
+    --fg-2: #606060;
+    --border: rgba(0, 0, 0, 0.12);
+    --accent: #fa2d48;
+    --green: #2ba640;
+    --amber: #f59e0b;
+    --red: #d93025;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e;
+      --card-bg: rgba(255, 255, 255, 0.08);
+      --field-bg: #2c2c2e;
+      --layer: rgba(255, 255, 255, 0.16);
+      --fg: #f5f5f7;
+      --fg-2: #98989d;
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #fa2d48;
+      --green: #30d158;
+      --amber: #ffd60a;
+      --red: #ff453a;
+      color-scheme: dark;
+    }
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0;
+    padding: 12px 14px;
+    width: 285px;
+    color: var(--fg);
+    background: var(--bg);
+    user-select: none;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .sing-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .sing-badge svg {
+    width: 17px;
+    height: 17px;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 600;
+    flex: 1;
+  }
+  .pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--card-bg);
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill[data-phase="starting"],
+  .pill[data-phase="capturing"],
+  .pill[data-phase="decoding"] {
+    color: var(--fg);
+  }
+  .pill[data-phase="processing"] {
+    background: rgba(245, 158, 11, 0.18);
+    color: var(--amber);
+  }
+  .pill[data-phase="ready"] {
+    background: rgba(48, 209, 88, 0.18);
+    color: var(--green);
+  }
+  .pill[data-phase="error"] {
+    background: rgba(255, 69, 58, 0.18);
+    color: var(--red);
+  }
+  .switch {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 11px;
+    background: rgba(120, 120, 128, 0.32);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .switch[aria-checked="true"] {
+    background: var(--green);
+  }
+  .switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform 0.15s ease;
+  }
+  .switch[aria-checked="true"] .switch-knob {
+    transform: translateX(16px);
+  }
+
+  /* Progress strip */
+  .progress-wrap {
+    margin-bottom: 10px;
+  }
+  .strip {
+    position: relative;
+    isolation: isolate;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--layer);
+  }
+  .range {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  .range.captured {
+    z-index: 1;
+    background: var(--fg-2);
+    opacity: 0.35;
+  }
+  .range.decoded {
+    z-index: 2;
+    background: rgba(255, 193, 7, 0.75);
+  }
+  .range.processed {
+    z-index: 3;
+    background: var(--green);
+  }
+  .playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 4;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--fg);
+    display: none;
+  }
+  .progress-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+    min-height: 15px;
+  }
+  .progress-msg {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    margin-right: 6px;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--card-bg);
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 26px;
+  }
+  .label {
+    font-size: 12px;
+    color: var(--fg-2);
+    white-space: nowrap;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+  input[type="range"] {
+    width: 115px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .val-badge {
+    min-width: 34px;
+    text-align: right;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .step-btn {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--field-bg);
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .step-val {
+    min-width: 28px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  select {
+    flex: 1;
+    max-width: 165px;
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--field-bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .meta {
+    font-size: 11px;
+    color: var(--fg-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .text-btn {
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .text-btn:hover {
+    background: var(--card-bg);
+    color: var(--fg);
+  }
 </style>
 </head>
 <body>
-  <h1>YouTube Vocal Remover</h1>
-  <p>Open a video on <b>youtube.com/watch</b> or a song on <b>music.youtube.com</b>. A control panel appears right on the player page.</p>
-  <p>Turn it on to fetch the video's audio, remove the vocals, and hear the result in sync with the video.</p>
-  <p class="muted" id="status">Checking engine…</p>
+  <div class="header">
+    <div class="sing-badge">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M7 4.2 L7.75 6.45 L10 7.2 L7.75 7.95 L7 10.2 L6.25 7.95 L4 7.2 L6.25 6.45 Z"/>
+        <path fill="currentColor" d="M17.2 12.2 L18.05 14.85 L20.7 15.7 L18.05 16.55 L17.2 19.2 L16.35 16.55 L13.7 15.7 L16.35 14.85 Z"/>
+        <path fill="currentColor" d="M11.6 16.8 L12.1 18.3 L13.6 18.8 L12.1 19.3 L11.6 20.8 L11.1 19.3 L9.6 18.8 L11.1 18.3 Z"/>
+        <g transform="rotate(45 12 12)">
+          <path fill="currentColor" d="M9.2 6.8 a2.8 2.8 0 0 1 5.6 0 Z"/>
+          <path fill="currentColor" d="M9.3 8.1 h5.4 a2.7 2.2 0 0 1 -5.4 0 Z"/>
+          <rect x="10.6" y="10.1" width="2.8" height="7.5" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M12 17.6 v1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <span class="title">Sing</span>
+    <span class="pill" id="pill" data-phase="off">Off</span>
+    <button type="button" class="switch" id="toggle" role="switch" aria-checked="false" title="Turn Sing on or off">
+      <span class="switch-knob"></span>
+    </button>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="strip" id="strip" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="playhead" id="playhead"></div>
+    </div>
+    <div class="progress-info">
+      <span class="progress-msg" id="progressMsg">Off</span>
+      <span id="meta"></span>
+    </div>
+  </div>
+
+  <div class="rows">
+    <div class="row">
+      <span class="label">Vocals</span>
+      <div class="slider-wrap">
+        <input type="range" id="vocalSlider" min="0" max="100" step="1" value="0">
+        <span class="val-badge" id="vocalVal">0%</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="label">Transpose</span>
+      <div class="stepper">
+        <button type="button" class="step-btn" id="stepDown" title="Down one semitone">−</button>
+        <span class="step-val" id="transposeVal">0</span>
+        <button type="button" class="step-btn" id="stepUp" title="Up one semitone">+</button>
+        <button type="button" class="text-btn" id="resetTranspose" hidden>Reset</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="label">Model</span>
+      <select id="modelSelect">
+        <option value="inst_hq_5">MDX-Net Inst HQ 5</option>
+        <option value="inst_hq_3">MDX-Net Inst HQ 3</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <span class="label">Quality</span>
+      <select id="qualitySelect">
+        <option value="balanced">Balanced (faster)</option>
+        <option value="high">High (2 passes)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span></span>
+    <button type="button" class="text-btn" id="clearCache">Clear cache</button>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

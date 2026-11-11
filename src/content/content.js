@@ -10,8 +10,8 @@
 
   const b64 = globalThis.VRX.b64;
   const R = globalThis.VRX.ranges;
-  const log = (...a) => console.debug('[VocalRemover]', ...a);
-  const DEFAULT_SETTINGS = { enabled: false, vocalLevel: 0, semitones: 0, modelId: 'inst_hq_5', quality: 'high' };
+  const log = (...a) => console.debug('[Sing]', ...a);
+  const DEFAULT_SETTINGS = { enabled: false, vocalLevel: 0, semitones: 0, modelId: 'inst_hq_5', quality: 'balanced' };
   const MODELS = [
     { id: 'inst_hq_5', label: 'MDX-Net Inst HQ 5 (2025, default)' },
     { id: 'inst_hq_3', label: 'MDX-Net Inst HQ 3' },
@@ -197,13 +197,14 @@
   };
   function findMountTarget() {
     if (isMusic) {
-      return document.querySelector('ytmusic-player-page #side-panel')
-        || document.querySelector('ytmusic-player-page .side-panel')
+      return document.querySelector('ytmusic-player-page #song-media-window')
         || document.querySelector('ytmusic-player-page #main-panel')
         || document.querySelector('ytmusic-player-page')
         || document.querySelector('ytmusic-app-layout');
     }
-    return document.querySelector('#below');
+    return document.querySelector('#movie_player')
+      || document.querySelector('.html5-video-player')
+      || document.querySelector('#below');
   }
   function findProgressBar() {
     return document.querySelector('#movie_player .ytp-progress-bar')

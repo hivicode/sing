@@ -64,7 +64,7 @@ export class SegmentStore {
     }
     const s = this._stream(key, source, mime);
     let units;
-    try { units = s.parser.push(bytes); } catch (e) { console.warn('[VocalRemover] parser error, resetting stream', key, e); s.parser.reset(); return 0; }
+    try { units = s.parser.push(bytes); } catch (e) { console.warn('[Sing] parser error, resetting stream', key, e); s.parser.reset(); return 0; }
     let accepted = 0;
     const now = Date.now();
     for (const u of units) {
@@ -245,7 +245,7 @@ export class IncrementalDecoder {
     this._loop().then(() => { this.errorCount = 0; }, (e) => {
       // an exception must not leave the decoder waiting for an append that may never come
       this.error = e; this.errorCount++;
-      console.error('[VocalRemover] decoder failed', e);
+      console.error('[Sing] decoder failed', e);
       this._scheduleSettle(Math.min(30000, 1000 * 2 ** Math.min(this.errorCount, 5)));
     }).finally(() => {
       this.running = false;
@@ -364,7 +364,7 @@ export class IncrementalDecoder {
       ]);
     } catch (e) {
       if (String(e && e.message).includes('timed out') && this.ctx === ctx) this.ctx = null;
-      console.debug('[VocalRemover] decodeAudioData rejected a window', segs[0].start.toFixed(2), '-', segs[segs.length - 1].end.toFixed(2), run.init.container, run.init.codec, segs.length, 'segments', String(e && e.message || e));
+      console.debug('[Sing] decodeAudioData rejected a window', segs[0].start.toFixed(2), '-', segs[segs.length - 1].end.toFixed(2), run.init.container, run.init.codec, segs.length, 'segments', String(e && e.message || e));
       return false;
     } finally { if (timer) clearTimeout(timer); }
     const firstStart = segs[0].start;

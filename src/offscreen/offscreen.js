@@ -74,7 +74,7 @@ class Engine {
       new Promise((resolve) => setTimeout(() => resolve('timeout'), PLAYER_START_TIMEOUT_MS)),
     ]);
     if (outcome === 'failed') return 'Audio output could not be started: ' + (this.player.error || 'unknown error');
-    if (outcome === 'timeout') console.warn('[VocalRemover] audio output is slow to start; the session goes ahead without it for now');
+    if (outcome === 'timeout') console.warn('[Sing] audio output is slow to start; the session goes ahead without it for now');
     return null;
   }
 
@@ -101,7 +101,7 @@ async function main() {
 // can be before main() has finished. The listeners therefore go up synchronously, and every
 // message waits for the engine; a shared promise keeps the order of messages intact.
 const enginePromise = main();
-enginePromise.catch((e) => console.error('[VocalRemover] offscreen init failed', e));
+enginePromise.catch((e) => console.error('[Sing] offscreen init failed', e));
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'vrx-controller' && port.name !== 'vrx-capture') return;
@@ -127,7 +127,7 @@ chrome.runtime.onConnect.addListener((port) => {
         attaching = (async () => {
           const playerError = await engine.startPlayer();
           await session.attachController(port, m, playerError);
-        })().catch((e) => console.error('[VocalRemover] attach failed', e)).finally(() => {
+        })().catch((e) => console.error('[Sing] attach failed', e)).finally(() => {
           attaching = null;
           for (const queued of pending.splice(0)) dispatch(queued);
         });
@@ -135,7 +135,7 @@ chrome.runtime.onConnect.addListener((port) => {
         // The helper's session is created by the controller's hello. Until it exists the helper
         // holds what it captured and asks again, so the stream's headers are not sent into the void.
         session = engine.session(m.videoId, null);
-        if (!session) { console.warn('[VocalRemover] capture for unknown session', m.videoId); reply({ type: 'no-session' }); return; }
+        if (!session) { console.warn('[Sing] capture for unknown session', m.videoId); reply({ type: 'no-session' }); return; }
         session.attachCapture(port, m);
         reply({ type: 'attached' });
       }
@@ -147,7 +147,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((m) => {
     if (!m || typeof m !== 'object') return;
     enginePromise.then(
-      (engine) => { try { handle(engine, m); } catch (e) { console.error('[VocalRemover] message failed', e); } },
+      (engine) => { try { handle(engine, m); } catch (e) { console.error('[Sing] message failed', e); } },
       // an engine that never came up would otherwise swallow every message and leave the page on
       // "Starting the audio engine…" for good
       (e) => { if (m.type === 'hello') reply({ type: 'error', message: 'The audio engine could not start: ' + String(e && e.message || e), detail: 'Reload the extension (chrome://extensions) and the page to try again.' }); },
@@ -163,7 +163,26 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 // Settings changes reach this document through the service worker (see background.js).
-chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || msg.type !== 'global-settings') return;
-  enginePromise.then((engine) => engine.applyGlobalSettings(msg.settings)).catch(() => {});
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'global-settings') {
+    enginePromise.then((engine) => engine.applyGlobalSettings(msg.settings)).catch(() => {});
+    return;
+  }
+  if (msg.type === 'clear-all-cache') {
+    enginePromise
+      .then((engine) => engine.cache.clear())
+      .then((ok) => sendResponse({ ok }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === 'get-engine-status') {
+    enginePromise
+      .then((engine) => {
+        const s = engine.active;
+        sendResponse({ ok: true, state: s ? s.snapshot() : null });
+      })
+      .catch(() => sendResponse({ ok: false, state: null }));
+    return true;
+  }
 });

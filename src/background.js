@@ -79,10 +79,31 @@ chrome.storage.onChanged.addListener((changes, area) => {
   chrome.runtime.sendMessage({ type: 'global-settings', settings: changes.settings.newValue || {} }).catch(() => {});
 });
 
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'popup-clear-cache') {
+    ensureOffscreenDocument()
+      .then(() => chrome.runtime.sendMessage({ type: 'clear-all-cache' }))
+      .then((res) => sendResponse(res || { ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === 'popup-get-status') {
+    hasOffscreenDocument()
+      .then((exists) => {
+        if (!exists) return { ok: true, state: null };
+        return chrome.runtime.sendMessage({ type: 'get-engine-status' });
+      })
+      .then((res) => sendResponse(res || { ok: true, state: null }))
+      .catch(() => sendResponse({ ok: false, state: null }));
+    return true;
+  }
+});
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get('settings').then(({ settings }) => {
     if (!settings) {
-      chrome.storage.local.set({ settings: { enabled: false, vocalLevel: 0, semitones: 0, modelId: 'inst_hq_5', quality: 'high' } });
+      chrome.storage.local.set({ settings: { enabled: false, vocalLevel: 0, semitones: 0, modelId: 'inst_hq_5', quality: 'balanced' } });
     }
   });
 });

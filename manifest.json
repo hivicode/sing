@@ -1,7 +1,7 @@
 {
    "action": {
       "default_popup": "popup.html",
-      "default_title": "Sing but YTM"
+      "default_title": "Sing"
    },
    "background": {
       "service_worker": "src/background.js"
@@ -28,7 +28,7 @@
    "cross_origin_opener_policy": {
       "value": "same-origin"
    },
-   "description": "Removes vocals from YouTube and YouTube Music.",
+   "description": "Sing for YouTube and YouTube Music.",
    "host_permissions": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
    "icons": {
       "128": "icons/icon128.png",
@@ -38,7 +38,7 @@
    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuHpvrbFr8VeJ6RpTB8E/6OIW2WXN+Jj45cQcA59wbHCh08OZyiuHPx+gYIgRtVWkMj+4ZTMHzL+F9tCrxYB5pNtIbV9k6gxjNMxNSPPVmFlqzKuICHr1iBRDh4wq0r6+w5IpWN3xsfc2s1f17rQ/Ni/QzVerEcKv3mROKpxYpmDsL7f7oC9/tN6jejLN1IGBE4T8/VlbDBDuqhpiAAivshF9gh9QBB7RurlOVS36EVxV2lhdXgWwqkdnhwhe71tw0pPxPJ3KYiy8aXytV1ZUrr/wA+BJjWfKZ4A7hzqPEe2nAj1agBNcuZk0KtnIfYmyTS2jweNwvbQvaZCPlbe5qQIDAQAB",
    "manifest_version": 3,
    "minimum_chrome_version": "124",
-   "name": "YouTube Vocal Remover",
+   "name": "Sing",
    "permissions": [ "offscreen", "storage" ],
    "update_url": "https://clients2.google.com/service/update2/crx",
    "version": "0.1.4"

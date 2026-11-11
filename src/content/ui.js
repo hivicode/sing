@@ -1,45 +1,13 @@
 /*
- * Vocal Remover for YouTube — UI module (classic content script, no modules).
+ * Sing — Apple Music Sing UI module (classic content script).
  *
- * Exposes exactly one global:
+ * Exposes:
  *   globalThis.VRX_UI = { createPanel, createSeekbarOverlay, formatTime }
- *
- * Plain DOM only. Every class is prefixed "vrx-" so nothing collides with
- * YouTube's styles, and all text goes through textContent (never innerHTML).
- * setState()/update() are called several times per second, so element refs
- * are cached and the DOM is only touched when a value actually changed.
  */
 (function () {
   'use strict';
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const MINUS = '−';        // real minus sign, not a hyphen
-  const TIMES = '×';        // multiplication sign for "3.2× realtime"
-  const DOT = ' · ';        // " · " separator
-  const SEMITONE_LIMIT = 7;
-
-  const QUALITY_OPTIONS = [
-    { id: 'balanced', label: 'Balanced (faster)' },
-    { id: 'high', label: 'High (slower, 2 passes)' }
-  ];
-
-  // Words shown in the status pill per phase. 'processing' gets a percentage
-  // appended and 'ready' becomes "From cache" when state.fromCache is set.
-  const PHASE_LABELS = {
-    off: 'Off',
-    idle: 'Idle',
-    starting: 'Starting',
-    capturing: 'Fetching audio',
-    decoding: 'Decoding',
-    processing: 'Processing',
-    ready: 'Ready',
-    error: 'Error',
-    unsupported: 'Unsupported'
-  };
-
-  /* ------------------------------------------------------------------ */
-  /* Helpers                                                             */
-  /* ------------------------------------------------------------------ */
 
   function isNum(v) {
     return typeof v === 'number' && isFinite(v);
@@ -53,7 +21,6 @@
     return n < 10 ? '0' + n : String(n);
   }
 
-  /** Create an HTML element with an optional class list and text. */
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -61,24 +28,21 @@
     return node;
   }
 
-  /** Create an SVG element with attributes. */
   function svg(tag, attrs) {
     const node = document.createElementNS(SVG_NS, tag);
     for (const name in attrs) node.setAttribute(name, attrs[name]);
     return node;
   }
 
-  /** Run an optional callback; a throwing handler must never break the UI. */
   function call(fn, arg) {
     if (typeof fn !== 'function') return;
     try {
       fn(arg);
     } catch (err) {
-      console.error('[VRX UI] callback failed:', err);
+      console.error('[Sing UI] callback failed:', err);
     }
   }
 
-  /** formatTime(65) → "1:05", formatTime(3725) → "1:02:05"; bad input → "0:00". */
   function formatTime(seconds) {
     const total = isNum(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
     const h = Math.floor(total / 3600);
@@ -87,10 +51,6 @@
     return h > 0 ? h + ':' + pad2(m) + ':' + pad2(s) : m + ':' + pad2(s);
   }
 
-  /**
-   * Seconds covered by a [[start, end], ...] list, clipped to [0, duration]
-   * (matching what the strip draws). Malformed entries are ignored.
-   */
   function sumRanges(ranges, duration) {
     if (!Array.isArray(ranges)) return 0;
     let total = 0;
@@ -104,44 +64,14 @@
     return total;
   }
 
-  /** Whole-number percent of the video whose vocals are removed, or null. */
   function processedPercent(state) {
     const d = state.duration;
     if (!isNum(d) || d <= 0) return null;
     return clamp(Math.round((sumRanges(state.processed, d) / d) * 100), 0, 100);
   }
 
-  /** Text for the status pill, e.g. "Processing 42%". */
-  function pillText(state, phase, percent) {
-    if (phase === 'processing') {
-      return percent == null ? 'Processing' : 'Processing ' + percent + '%';
-    }
-    if (phase === 'ready' && state.fromCache) return 'From cache';
-    return PHASE_LABELS[phase] || phase;
-  }
-
-  /** Right-hand status text, e.g. "WebGPU · 3.2× realtime". */
-  function metaText(state) {
-    let text = state.backend ? String(state.backend) : '';
-    if (isNum(state.speed) && state.speed > 0) {
-      const speed = state.speed >= 10 ? String(Math.round(state.speed)) : state.speed.toFixed(1);
-      text += (text ? DOT : '') + speed + TIMES + ' realtime';
-    }
-    return text;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Range layer: [[start, end], ...] → absolutely positioned children    */
-  /* ------------------------------------------------------------------ */
-
-  /**
-   * Renders time ranges as children of `parent` using left/width percentages.
-   * Children are pooled and reused, and a child's style is only written when
-   * its geometry changed. Ranges that touch (gap below 0.1 % of the duration,
-   * i.e. sub-pixel) are merged so chunked input does not create many nodes.
-   */
   function createRangeLayer(parent, className) {
-    const slots = []; // { node, left, width, shown }
+    const slots = [];
 
     function place(index, start, end, duration) {
       let slot = slots[index];
@@ -181,7 +111,7 @@
           const e = clamp(r[1], 0, duration);
           if (e <= s) continue;
           if (open && s <= curEnd + eps) {
-            if (e > curEnd) curEnd = e; // extend the current run
+            if (e > curEnd) curEnd = e;
             continue;
           }
           if (open) used = place(used, curStart, curEnd, duration);
@@ -191,7 +121,6 @@
         }
         if (open) used = place(used, curStart, curEnd, duration);
       }
-      // Hide pooled children that are not needed this time.
       for (let i = used; i < slots.length; i++) {
         const slot = slots[i];
         if (slot.shown) {
@@ -205,357 +134,266 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Icon: microphone with a slash (18 px, stroke = currentColor)         */
+  /* Apple Music Sing icon: tilted microphone with 3 4-point sparkles   */
   /* ------------------------------------------------------------------ */
 
-  function createIcon() {
+  function createSingIcon() {
     const node = svg('svg', {
-      class: 'vrx-icon',
+      class: 'vrx-sing-icon',
       viewBox: '0 0 24 24',
-      width: '18',
-      height: '18',
+      width: '22',
+      height: '22',
       'aria-hidden': 'true',
       focusable: 'false'
     });
-    const g = svg('g', {
+
+    // 4-point sparkles (top-left, bottom-right large, bottom-center small)
+    node.appendChild(svg('path', {
+      fill: 'currentColor',
+      d: 'M7 4.2 L7.75 6.45 L10 7.2 L7.75 7.95 L7 10.2 L6.25 7.95 L4 7.2 L6.25 6.45 Z'
+    }));
+    node.appendChild(svg('path', {
+      fill: 'currentColor',
+      d: 'M17.2 12.2 L18.05 14.85 L20.7 15.7 L18.05 16.55 L17.2 19.2 L16.35 16.55 L13.7 15.7 L16.35 14.85 Z'
+    }));
+    node.appendChild(svg('path', {
+      fill: 'currentColor',
+      d: 'M11.6 16.8 L12.1 18.3 L13.6 18.8 L12.1 19.3 L11.6 20.8 L11.1 19.3 L9.6 18.8 L11.1 18.3 Z'
+    }));
+
+    // Tilted microphone rotated 45 deg around center (12, 12)
+    const micGroup = svg('g', {
+      transform: 'rotate(45 12 12)'
+    });
+    // Microphone head (top dome)
+    micGroup.appendChild(svg('path', {
+      fill: 'currentColor',
+      d: 'M9.2 6.8 a2.8 2.8 0 0 1 5.6 0 Z'
+    }));
+    // Microphone head (bottom collar below band gap)
+    micGroup.appendChild(svg('path', {
+      fill: 'currentColor',
+      d: 'M9.3 8.1 h5.4 a2.7 2.2 0 0 1 -5.4 0 Z'
+    }));
+    // Microphone handle body (hollow outline with rounded tip)
+    micGroup.appendChild(svg('rect', {
+      x: '10.6',
+      y: '10.1',
+      width: '2.8',
+      height: '7.5',
+      rx: '1.1',
       fill: 'none',
       stroke: 'currentColor',
-      'stroke-width': '2',
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round'
-    });
-    g.appendChild(svg('rect', { x: '9', y: '3', width: '6', height: '11', rx: '3' })); // capsule
-    g.appendChild(svg('path', { d: 'M5 11a7 7 0 0 0 14 0' }));                        // cradle
-    g.appendChild(svg('path', { d: 'M12 18v3M8 21h8' }));                              // stand + base
-    g.appendChild(svg('path', { d: 'M4 4l16 16' }));                                   // slash
-    node.appendChild(g);
+      'stroke-width': '1.6'
+    }));
+    // Bottom connector stub
+    micGroup.appendChild(svg('path', {
+      d: 'M12 17.6 v1.7',
+      stroke: 'currentColor',
+      'stroke-width': '1.6',
+      'stroke-linecap': 'round'
+    }));
+
+    node.appendChild(micGroup);
     return node;
   }
 
   /* ------------------------------------------------------------------ */
-  /* Control panel                                                       */
+  /* Apple Music Sing Button & Vertical Slider Widget                   */
   /* ------------------------------------------------------------------ */
 
   function createPanel(options) {
     const opts = options || {};
     const on = opts.on || {};
-    const models = Array.isArray(opts.models) ? opts.models : [];
 
-    // What the controls currently show; kept so user actions can report
-    // absolute values and so setSettings() can be partial.
-    const current = { enabled: false, vocalLevel: 0, semitones: 0, modelId: '', quality: 'balanced' };
+    const current = { enabled: false, vocalLevel: 0.1, semitones: 0, modelId: '', quality: 'balanced' };
     let destroyed = false;
     let lastMount = opts.mount || null;
+    let dragging = false;
 
-    /* ---- header: icon, title, status pill, power switch ---- */
-    const root = el('div', 'vrx-panel vrx-disabled');
+    const root = el('div', 'vrx-sing-widget vrx-disabled');
     root.setAttribute('data-phase', 'off');
 
-    const header = el('div', 'vrx-header');
-    const title = el('span', 'vrx-title', 'Vocal Remover');
-    const pill = el('span', 'vrx-pill', 'Off');
-    pill.setAttribute('data-phase', 'off');
+    const pill = el('div', 'vrx-sing-pill');
+    pill.setAttribute('role', 'slider');
+    pill.setAttribute('aria-label', 'Sing Vocal Level');
+    pill.setAttribute('aria-valuemin', '0');
+    pill.setAttribute('aria-valuemax', '100');
+    pill.setAttribute('aria-valuenow', '0');
+    pill.tabIndex = 0;
 
-    const toggle = el('button', 'vrx-switch');
-    toggle.type = 'button';
-    toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-checked', 'false');
-    toggle.setAttribute('aria-label', 'Vocal Remover');
-    toggle.title = 'Turn Vocal Remover on or off';
-    toggle.appendChild(el('span', 'vrx-switch-knob'));
-    header.append(createIcon(), title, el('span', 'vrx-spacer'), pill, toggle);
+    const fill = el('div', 'vrx-sing-fill');
+    const iconWrap = el('div', 'vrx-sing-icon-wrap');
+    iconWrap.appendChild(createSingIcon());
 
-    /* ---- progress strip: captured / decoded / processed + playhead ---- */
-    const strip = el('div', 'vrx-strip');
-    strip.setAttribute('role', 'progressbar');
-    strip.setAttribute('aria-label', 'Vocal removal progress');
-    strip.setAttribute('aria-valuemin', '0');
-    strip.setAttribute('aria-valuemax', '100');
-    strip.setAttribute('aria-valuenow', '0');
-    const capturedLayer = createRangeLayer(strip, 'vrx-range vrx-captured');
-    const decodedLayer = createRangeLayer(strip, 'vrx-range vrx-decoded');
-    const processedLayer = createRangeLayer(strip, 'vrx-range vrx-processed');
-    const playhead = el('div', 'vrx-playhead');
-    playhead.style.display = 'none';
-    strip.appendChild(playhead);
+    pill.append(fill, iconWrap);
+    root.appendChild(pill);
 
-    /* ---- status line: message / detail, retry, backend · speed ---- */
-    const status = el('div', 'vrx-status');
-    const statusText = el('div', 'vrx-status-text');
-    const message = el('div', 'vrx-message');
-    const detail = el('div', 'vrx-detail');
-    detail.hidden = true;
-    statusText.append(message, detail);
-    const retry = el('button', 'vrx-retry', 'Retry');
-    retry.type = 'button';
-    retry.hidden = true;
-    retry.title = 'Try again';
-    const meta = el('div', 'vrx-meta');
-    status.append(statusText, retry, meta);
+    // Prevent clicks/drags from bubbling to YouTube's video player (which would pause/play video)
+    root.addEventListener('click', function (e) { e.stopPropagation(); });
+    root.addEventListener('dblclick', function (e) { e.stopPropagation(); });
+    root.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    root.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
 
-    /* ---- controls row ---- */
-    const controls = el('div', 'vrx-controls');
-
-    // Vocals slider (0 = vocals removed, 100 = original mix)
-    const vocalsWrap = el('label', 'vrx-control vrx-vocals');
-    const vocalsLabel = el('span', 'vrx-label vrx-vocals-label', 'Vocals');
-    const slider = el('input', 'vrx-slider');
-    slider.type = 'range';
-    slider.min = '0';
-    slider.max = '100';
-    slider.step = '1';
-    slider.value = '0';
-    slider.title = 'How much of the original vocals to keep: 0% removes them, 100% is the original mix';
-    vocalsWrap.append(vocalsLabel, slider);
-
-    // Transpose stepper: [−] value [+] Reset
-    const transposeWrap = el('div', 'vrx-control vrx-transpose');
-    transposeWrap.setAttribute('role', 'group');
-    transposeWrap.setAttribute('aria-label', 'Transpose');
-    const stepper = el('div', 'vrx-stepper');
-    const down = el('button', 'vrx-step vrx-step-down', MINUS);
-    down.type = 'button';
-    down.title = 'Down one semitone';
-    down.setAttribute('aria-label', 'Transpose down one semitone');
-    const value = el('span', 'vrx-value', '0');
-    value.title = 'Pitch shift in semitones';
-    value.setAttribute('aria-live', 'polite');
-    const up = el('button', 'vrx-step vrx-step-up', '+');
-    up.type = 'button';
-    up.title = 'Up one semitone';
-    up.setAttribute('aria-label', 'Transpose up one semitone');
-    const reset = el('button', 'vrx-text-btn vrx-reset', 'Reset');
-    reset.type = 'button';
-    reset.title = 'Back to the original key';
-    reset.hidden = true;
-    stepper.append(down, value, up, reset);
-    transposeWrap.append(el('span', 'vrx-label', 'Transpose'), stepper);
-
-    // Model select
-    const modelWrap = el('label', 'vrx-control vrx-model');
-    const modelSelect = el('select', 'vrx-select vrx-model-select');
-    modelSelect.title = 'AI model that separates the vocals from the instrumental. If a track sounds odd, try another one.';
-    const modelIds = new Set();
-    for (let i = 0; i < models.length; i++) {
-      const m = models[i];
-      if (!m || m.id == null) continue;
-      const id = String(m.id);
-      const option = el('option', null, m.label != null ? String(m.label) : id);
-      option.value = id;
-      option.title = option.textContent;
-      modelSelect.appendChild(option);
-      modelIds.add(id);
+    function updateFillVisual() {
+      const pct = clamp(Math.round(current.vocalLevel * 100), 0, 100);
+      const visualPct = current.enabled ? pct : 0;
+      fill.style.height = visualPct + '%';
+      pill.setAttribute('aria-valuenow', String(pct));
+      root.classList.toggle('vrx-icon-on-white', current.enabled && visualPct >= 22);
     }
-    if (modelIds.size === 0) {
-      const option = el('option', null, 'No models available');
-      option.value = '';
-      modelSelect.appendChild(option);
-      modelSelect.disabled = true;
-    }
-    modelWrap.append(el('span', 'vrx-label', 'Model'), modelSelect);
-
-    // Quality select
-    const qualityWrap = el('label', 'vrx-control vrx-quality');
-    const qualitySelect = el('select', 'vrx-select vrx-quality-select');
-    qualitySelect.title = 'Balanced: one pass, faster. High: two passes with shifted windows, slower but cleaner.';
-    for (let i = 0; i < QUALITY_OPTIONS.length; i++) {
-      const option = el('option', null, QUALITY_OPTIONS[i].label);
-      option.value = QUALITY_OPTIONS[i].id;
-      qualitySelect.appendChild(option);
-    }
-    qualityWrap.append(el('span', 'vrx-label', 'Quality'), qualitySelect);
-
-    const clearCache = el('button', 'vrx-text-btn vrx-clear-cache', 'Clear cache');
-    clearCache.type = 'button';
-    clearCache.title = 'Forget the processed audio kept for this session';
-
-    controls.append(vocalsWrap, transposeWrap, modelWrap, qualityWrap, clearCache);
-    root.append(header, strip, status, controls);
-
-    /* ---- reflect settings (no callbacks) ---- */
 
     function applyEnabled(enabled) {
       current.enabled = !!enabled;
-      toggle.setAttribute('aria-checked', current.enabled ? 'true' : 'false');
       root.classList.toggle('vrx-disabled', !current.enabled);
-      controls.setAttribute('aria-disabled', current.enabled ? 'false' : 'true');
+      root.classList.toggle('vrx-enabled', current.enabled);
+      pill.setAttribute('aria-checked', current.enabled ? 'true' : 'false');
+      updateFillVisual();
     }
 
     function applyVocalLevel(level) {
-      const pct = clamp(Math.round(level * 100), 0, 100);
-      current.vocalLevel = pct / 100;
-      const str = String(pct);
-      if (slider.value !== str) slider.value = str;
-      slider.setAttribute('aria-valuetext', pct + '% of original vocals');
-      vocalsLabel.textContent =
-        pct === 0 ? 'Vocals 0% (removed)' :
-        pct === 100 ? 'Vocals 100% (original)' :
-        'Vocals ' + pct + '%';
-    }
-
-    function applySemitones(semitones) {
-      const n = clamp(Math.round(semitones), -SEMITONE_LIMIT, SEMITONE_LIMIT);
-      current.semitones = n;
-      value.textContent = n > 0 ? '+' + n : n < 0 ? MINUS + (-n) : '0';
-      down.disabled = n <= -SEMITONE_LIMIT;
-      up.disabled = n >= SEMITONE_LIMIT;
-      reset.hidden = n === 0;
-    }
-
-    function applyModel(id) {
-      const wanted = String(id);
-      if (!modelIds.has(wanted)) return; // unknown id: keep the current choice
-      current.modelId = wanted;
-      if (modelSelect.value !== wanted) modelSelect.value = wanted;
-    }
-
-    function applyQuality(quality) {
-      if (quality !== 'balanced' && quality !== 'high') return;
-      current.quality = quality;
-      if (qualitySelect.value !== quality) qualitySelect.value = quality;
+      const clamped = clamp(Number(level) || 0, 0, 1);
+      current.vocalLevel = clamped;
+      updateFillVisual();
     }
 
     function setSettings(settings) {
       if (destroyed || !settings) return;
       if (typeof settings.enabled === 'boolean') applyEnabled(settings.enabled);
       if (isNum(settings.vocalLevel)) applyVocalLevel(settings.vocalLevel);
-      if (isNum(settings.semitones)) applySemitones(settings.semitones);
-      if (settings.modelId != null) applyModel(settings.modelId);
-      if (settings.quality != null) applyQuality(settings.quality);
+      if (isNum(settings.semitones)) current.semitones = settings.semitones;
+      if (settings.modelId != null) current.modelId = String(settings.modelId);
+      if (settings.quality != null) current.quality = String(settings.quality);
     }
 
-    /* ---- user interaction: update the view, then notify ---- */
+    // Pointer interaction:
+    // - Hovering expands the pill via CSS (:hover), or when dragging (.vrx-dragging).
+    // - Clicking when disabled turns it ON.
+    // - Clicking the bottom mic icon when enabled turns it OFF.
+    // - Dragging or clicking along the vertical pill adjusts vocalLevel (and turns it ON if it was OFF).
+    let pointerStartY = 0;
+    let pointerMoved = false;
+    let startedOnIcon = false;
 
-    toggle.addEventListener('click', function () {
-      applyEnabled(!current.enabled);
-      call(on.toggle, current.enabled);
+    function levelFromClientY(clientY) {
+      const rect = pill.getBoundingClientRect();
+      if (rect.height <= 0) return current.vocalLevel;
+      const topPad = 6;
+      const bottomPad = 6;
+      const usable = Math.max(1, rect.height - topPad - bottomPad);
+      const rel = clamp(rect.bottom - bottomPad - clientY, 0, usable);
+      return clamp(rel / usable, 0, 1);
+    }
+
+    pill.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pill.setPointerCapture(e.pointerId);
+      dragging = true;
+      pointerMoved = false;
+      pointerStartY = e.clientY;
+      const iconRect = iconWrap.getBoundingClientRect();
+      startedOnIcon = e.clientY >= iconRect.top && e.clientY <= iconRect.bottom;
+      root.classList.add('vrx-dragging');
+
+      // If already expanded (on hover) and user clicks above the icon on the slider track, immediately jump level
+      const pillRect = pill.getBoundingClientRect();
+      if (pillRect.height > 60 && !startedOnIcon) {
+        pointerMoved = true;
+        if (!current.enabled) {
+          applyEnabled(true);
+          call(on.toggle, true);
+        }
+        const nextLevel = levelFromClientY(e.clientY);
+        applyVocalLevel(nextLevel);
+        call(on.vocalLevel, current.vocalLevel);
+      }
     });
 
-    slider.addEventListener('input', function () {
-      applyVocalLevel(Number(slider.value) / 100);
+    pill.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      if (Math.abs(e.clientY - pointerStartY) > 4) {
+        pointerMoved = true;
+      }
+      if (pointerMoved) {
+        if (!current.enabled) {
+          applyEnabled(true);
+          call(on.toggle, true);
+        }
+        const nextLevel = levelFromClientY(e.clientY);
+        applyVocalLevel(nextLevel);
+        call(on.vocalLevel, current.vocalLevel);
+      }
+    });
+
+    function endPointer(e) {
+      if (!dragging) return;
+      dragging = false;
+      root.classList.remove('vrx-dragging');
+      try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      if (!pointerMoved) {
+        // Simple click without dragging
+        if (!current.enabled) {
+          applyEnabled(true);
+          call(on.toggle, true);
+        } else {
+          // Clicking while enabled toggles Sing OFF
+          applyEnabled(false);
+          call(on.toggle, false);
+        }
+      }
+    }
+
+    pill.addEventListener('pointerup', endPointer);
+    pill.addEventListener('pointercancel', endPointer);
+
+    // Mouse wheel support on the pill to fine-tune vocal level when hovered
+    pill.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!current.enabled) {
+        applyEnabled(true);
+        call(on.toggle, true);
+      }
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      applyVocalLevel(clamp(current.vocalLevel + delta, 0, 1));
       call(on.vocalLevel, current.vocalLevel);
-    });
+    }, { passive: false });
 
-    function stepTranspose(delta) {
-      const next = clamp(current.semitones + delta, -SEMITONE_LIMIT, SEMITONE_LIMIT);
-      if (next === current.semitones) return;
-      applySemitones(next);
-      call(on.transpose, current.semitones);
-    }
-    down.addEventListener('click', function () { stepTranspose(-1); });
-    up.addEventListener('click', function () { stepTranspose(1); });
-    reset.addEventListener('click', function () { stepTranspose(-current.semitones); });
-
-    modelSelect.addEventListener('change', function () {
-      if (!modelIds.has(modelSelect.value)) return;
-      current.modelId = modelSelect.value;
-      call(on.model, current.modelId);
-    });
-
-    qualitySelect.addEventListener('change', function () {
-      applyQuality(qualitySelect.value);
-      call(on.quality, current.quality);
-    });
-
-    retry.addEventListener('click', function () { call(on.retry); });
-    clearCache.addEventListener('click', function () { call(on.clearCache); });
-
-    /* ---- state display (hot path: only write what changed) ---- */
-
-    const shown = {
-      phase: '', pill: '', cached: false, message: '', detail: '',
-      meta: '', retry: false, valuenow: '0', playhead: ''
-    };
+    const shown = { phase: '', title: '' };
 
     function setState(state) {
       if (destroyed || !state) return;
       const phase = typeof state.phase === 'string' ? state.phase : 'off';
       const percent = processedPercent(state);
-      const duration = state.duration;
 
-      // Phase hooks for CSS + pill wording
       if (shown.phase !== phase) {
         root.setAttribute('data-phase', phase);
-        pill.setAttribute('data-phase', phase);
         shown.phase = phase;
       }
-      const pillLabel = pillText(state, phase, percent);
-      if (shown.pill !== pillLabel) {
-        pill.textContent = pillLabel;
-        shown.pill = pillLabel;
-      }
-      const cached = !!state.fromCache;
-      if (shown.cached !== cached) {
-        pill.classList.toggle('vrx-cached', cached);
-        shown.cached = cached;
-      }
 
-      // Message / detail
-      const msg = state.message != null ? String(state.message) : '';
-      if (shown.message !== msg) {
-        message.textContent = msg;
-        message.title = msg; // full text when the line is ellipsized
-        shown.message = msg;
+      const pctVocal = Math.round(current.vocalLevel * 100);
+      let tip = current.enabled ? 'Sing: Vocals ' + pctVocal + '%' : 'Sing: Off';
+      if (current.enabled && phase === 'processing' && percent != null) {
+        tip += ' · Processing ' + percent + '%';
+      } else if (current.enabled && phase === 'error' && state.message) {
+        tip += ' · ' + state.message;
       }
-      const det = state.detail != null ? String(state.detail) : '';
-      if (shown.detail !== det) {
-        detail.textContent = det;
-        detail.title = det;
-        detail.hidden = det === '';
-        shown.detail = det;
-      }
-
-      // Backend · speed
-      const info = metaText(state);
-      if (shown.meta !== info) {
-        meta.textContent = info;
-        shown.meta = info;
-      }
-
-      // Retry only while in error
-      const showRetry = phase === 'error';
-      if (shown.retry !== showRetry) {
-        retry.hidden = !showRetry;
-        shown.retry = showRetry;
-      }
-
-      // Progress strip
-      capturedLayer.update(state.captured, duration);
-      decodedLayer.update(state.decoded, duration);
-      processedLayer.update(state.processed, duration);
-      const valuenow = percent == null ? '0' : String(percent);
-      if (shown.valuenow !== valuenow) {
-        strip.setAttribute('aria-valuenow', valuenow);
-        shown.valuenow = valuenow;
-      }
-
-      // Playhead marker
-      let left = '';
-      if (isNum(state.playhead) && isNum(duration) && duration > 0) {
-        left = ((clamp(state.playhead, 0, duration) / duration) * 100).toFixed(2) + '%';
-      }
-      if (shown.playhead !== left) {
-        if (left) {
-          playhead.style.left = left;
-          if (!shown.playhead) playhead.style.display = '';
-        } else {
-          playhead.style.display = 'none';
-        }
-        shown.playhead = left;
+      if (shown.title !== tip) {
+        pill.title = tip;
+        shown.title = tip;
       }
     }
 
-    /* ---- mounting ---- */
-
-    // Insert as the FIRST child of `mount` (YouTube's #below). Safe to call
-    // often: it only touches the DOM when the panel is detached or elsewhere.
     function ensureMounted(mount) {
       if (destroyed) return false;
       const target = mount || lastMount;
-      if (!target || typeof target.insertBefore !== 'function') return false;
+      if (!target || typeof target.appendChild !== 'function') return false;
       lastMount = target;
       if (root.isConnected && root.parentNode === target) return true;
-      target.insertBefore(root, target.firstChild);
+      target.appendChild(root);
       return true;
     }
 
@@ -566,12 +404,8 @@
       if (root.parentNode) root.parentNode.removeChild(root);
     }
 
-    /* ---- initial values ---- */
     applyEnabled(false);
     applyVocalLevel(0);
-    applySemitones(0);
-    if (modelIds.size) applyModel(modelIds.values().next().value);
-    applyQuality('balanced');
     setSettings(opts.settings);
     ensureMounted(opts.mount);
 
@@ -585,7 +419,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Seek bar overlay (inside YouTube's .ytp-progress-bar)                */
+  /* Seek bar overlay (inside YouTube's .ytp-progress-bar)              */
   /* ------------------------------------------------------------------ */
 
   function createSeekbarOverlay(progressBar) {

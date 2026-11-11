@@ -73,7 +73,7 @@ export class Player {
             if (this.onLevel) this.onLevel(d, this.bound);
           } else if (d.type === 'runtime-error') {
             this.error = d.message;
-            console.error('[VocalRemover] playback thread error:', d.message);
+            console.error('[Sing] playback thread error:', d.message);
             if (this.onRuntimeError) this.onRuntimeError(d.message, this.bound);
           }
         };
@@ -86,7 +86,7 @@ export class Player {
       this.error = null;
       if (this.onReady) this.onReady();
     })();
-    this.readyPromise.catch((e) => { if (!current()) return; this.error = String(e && e.message || e); console.error('[VocalRemover] player init failed', e); });
+    this.readyPromise.catch((e) => { if (!current()) return; this.error = String(e && e.message || e); console.error('[Sing] player init failed', e); });
     return this.readyPromise;
   }
 
@@ -117,7 +117,7 @@ export class Player {
     if (this.restarting) return this.restarting;
     if (now - this.lastRestartAt < RESTART_MIN_INTERVAL_MS) return Promise.resolve();
     this.lastRestartAt = now; this.restarts++;
-    console.warn('[VocalRemover] rebuilding the audio output:', reason);
+    console.warn('[Sing] rebuilding the audio output:', reason);
     const old = this.ctx;
     this.ready = false; this.readyPromise = null; this.node = null; this.bound = null; this.ctx = null;
     try { if (old && old.state !== 'closed') old.close().catch(() => {}); } catch (e) { /* ignore */ }
