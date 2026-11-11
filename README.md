@@ -1,7 +1,7 @@
 <div align="center">
   <img src="icons/icon128.png" alt="Sing Logo" width="96" height="96" />
   <h1>Sing</h1>
-  <p><b>Vocal remover & pitch control for YouTube & YouTube Music.</b></p>
+  <p><b>Apple Music Sing but for YouTube Music</b></p>
   <p>Part of <a href="https://github.com/ban-heesoo/newsync">NewSync</a></p>
 </div>
 
