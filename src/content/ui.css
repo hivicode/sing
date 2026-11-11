@@ -1,83 +1,94 @@
 /*
- * Sing — Apple Music Sing style button & vertical slider
+ * Sing — Apple Music Sing style button & horizontal slider in Player Controls
  * + seek bar overlay.
  */
 
 /* ------------------------------------------------------------------ */
-/* Apple Music Sing Floating Button & Vertical Slider                 */
+/* Apple Music Sing Button & Horizontal Slider in Player Controls     */
 /* ------------------------------------------------------------------ */
 
 .vrx-sing-widget {
-  position: absolute;
-  right: 18px;
-  bottom: 66px;
-  z-index: 2147483640;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
+  position: relative !important;
+  height: 36px !important;
+  margin: 0 8px !important;
+  z-index: 2147483640 !important;
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  flex: 0 0 auto !important;
   user-select: none;
   -webkit-user-select: none;
-  pointer-events: auto;
+  pointer-events: auto !important;
 }
 
-/* On YouTube Music, sit neatly in the bottom-right corner of the player area */
-.vrx-sing-widget.vrx-music {
-  right: 20px;
+/* Inside YouTube video player's .ytp-right-controls, match native control alignment */
+.ytp-right-controls > .vrx-sing-widget {
+  height: 100% !important;
+  margin: 0 6px !important;
+}
+
+/* Fallback if mounted directly on #movie_player */
+#movie_player > .vrx-sing-widget {
+  position: absolute !important;
+  right: 18px;
+  bottom: 60px;
+}
+
+/* Fallback if mounted inside #side-panel when the floating lyrics pill isn't open */
+#side-panel > .vrx-sing-widget.vrx-music,
+.side-panel > .vrx-sing-widget.vrx-music {
+  position: absolute !important;
+  right: 24px;
   bottom: 24px;
 }
 
-/* Fallback if mounted inside #below instead of #movie_player */
-#below > .vrx-sing-widget {
-  position: fixed;
-  right: 24px;
-  bottom: 84px;
-}
-
-/* The pill container: starts as a 42x42 rounded square (like Apple Music Sing button),
-   and smoothly expands upward into a vertical pill slider on hover or while dragging. */
+/* The pill container: starts as a 34x34 rounded square,
+   and smoothly expands horizontally into a slider on hover or while dragging. */
 .vrx-sing-pill {
   position: relative;
   box-sizing: border-box;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: rgba(120, 125, 132, 0.58);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(120, 125, 132, 0.45);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.38), inset 0 0 0 0.75px rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28), inset 0 0 0 0.75px rgba(255, 255, 255, 0.2);
   overflow: hidden;
   cursor: pointer;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  align-items: center;
+  justify-content: flex-start;
   transition:
-    height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s ease,
-    transform 0.18s ease,
     box-shadow 0.2s ease;
   outline: none;
 }
 
-/* Hover or active drag expands the square button upward into the vertical slider */
+/* Hover or active drag expands the square button horizontally into a slider */
 .vrx-sing-widget:hover .vrx-sing-pill,
 .vrx-sing-widget.vrx-dragging .vrx-sing-pill {
-  height: 126px;
-  border-radius: 14px;
-  background: rgba(130, 136, 144, 0.65);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), inset 0 0 0 0.75px rgba(255, 255, 255, 0.28);
+  width: 118px;
+  border-radius: 12px;
+  background: rgba(95, 100, 108, 0.78);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 0.75px rgba(255, 255, 255, 0.28);
 }
 
-/* White slider fill rising from the bottom */
+/* White slider fill expanding horizontally from left to right */
 .vrx-sing-fill {
   position: absolute;
   left: 0;
-  right: 0;
+  top: 0;
   bottom: 0;
-  height: 0%;
+  width: 0%;
+  height: 100%;
   background: rgba(255, 255, 255, 0.96);
-  transition: height 0.12s ease-out, opacity 0.18s ease;
+  transition: width 0.12s ease-out, opacity 0.18s ease;
   pointer-events: none;
   opacity: 0;
 }
@@ -88,19 +99,20 @@
 
 /* When collapsed and enabled, fill the whole square in white like Apple Music Sing active state */
 .vrx-sing-widget.vrx-enabled:not(:hover):not(.vrx-dragging) .vrx-sing-fill {
-  height: 100% !important;
+  width: 100% !important;
 }
 
 .vrx-sing-widget.vrx-dragging .vrx-sing-fill {
   transition: none;
 }
 
-/* Icon wrapper anchored at the bottom of the pill */
+/* Icon wrapper anchored at the left of the pill */
 .vrx-sing-icon-wrap {
   position: relative;
   z-index: 2;
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -108,17 +120,17 @@
 }
 
 .vrx-sing-icon {
-  width: 23px;
-  height: 23px;
+  width: 20px;
+  height: 20px;
   color: rgba(255, 255, 255, 0.96);
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.28));
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.22));
   transition: color 0.18s ease, filter 0.18s ease, transform 0.18s ease;
 }
 
-/* When Sing is enabled and the white fill covers the bottom icon (or when collapsed), turn the icon dark slate */
+/* When Sing is enabled and the white fill covers the left icon (or when collapsed), turn the icon dark slate */
 .vrx-sing-widget.vrx-enabled:not(:hover):not(.vrx-dragging) .vrx-sing-icon,
 .vrx-sing-widget.vrx-icon-on-white .vrx-sing-icon {
-  color: rgba(65, 74, 80, 0.92);
+  color: rgba(55, 62, 68, 0.94);
   filter: none;
 }
 

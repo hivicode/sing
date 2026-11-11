@@ -238,7 +238,7 @@
     function updateFillVisual() {
       const pct = clamp(Math.round(current.vocalLevel * 100), 0, 100);
       const visualPct = current.enabled ? pct : 0;
-      fill.style.height = visualPct + '%';
+      fill.style.width = visualPct + '%';
       pill.setAttribute('aria-valuenow', String(pct));
       root.classList.toggle('vrx-icon-on-white', current.enabled && visualPct >= 22);
     }
@@ -266,22 +266,22 @@
       if (settings.quality != null) current.quality = String(settings.quality);
     }
 
-    // Pointer interaction:
-    // - Hovering expands the pill via CSS (:hover), or when dragging (.vrx-dragging).
+    // Pointer interaction (horizontal slider):
+    // - Hovering expands the pill horizontally via CSS (:hover), or when dragging (.vrx-dragging).
     // - Clicking when disabled turns it ON.
-    // - Clicking the bottom mic icon when enabled turns it OFF.
-    // - Dragging or clicking along the vertical pill adjusts vocalLevel (and turns it ON if it was OFF).
-    let pointerStartY = 0;
+    // - Clicking the left mic icon when enabled turns it OFF.
+    // - Dragging or clicking along the horizontal pill adjusts vocalLevel (and turns it ON if it was OFF).
+    let pointerStartX = 0;
     let pointerMoved = false;
     let startedOnIcon = false;
 
-    function levelFromClientY(clientY) {
+    function levelFromClientX(clientX) {
       const rect = pill.getBoundingClientRect();
-      if (rect.height <= 0) return current.vocalLevel;
-      const topPad = 6;
-      const bottomPad = 6;
-      const usable = Math.max(1, rect.height - topPad - bottomPad);
-      const rel = clamp(rect.bottom - bottomPad - clientY, 0, usable);
+      if (rect.width <= 0) return current.vocalLevel;
+      const leftPad = 6;
+      const rightPad = 6;
+      const usable = Math.max(1, rect.width - leftPad - rightPad);
+      const rel = clamp(clientX - rect.left - leftPad, 0, usable);
       return clamp(rel / usable, 0, 1);
     }
 
@@ -292,20 +292,20 @@
       pill.setPointerCapture(e.pointerId);
       dragging = true;
       pointerMoved = false;
-      pointerStartY = e.clientY;
+      pointerStartX = e.clientX;
       const iconRect = iconWrap.getBoundingClientRect();
-      startedOnIcon = e.clientY >= iconRect.top && e.clientY <= iconRect.bottom;
+      startedOnIcon = e.clientX >= iconRect.left && e.clientX <= iconRect.right;
       root.classList.add('vrx-dragging');
 
-      // If already expanded (on hover) and user clicks above the icon on the slider track, immediately jump level
+      // If already expanded (on hover) and user clicks to the right of the icon on the slider track, immediately jump level
       const pillRect = pill.getBoundingClientRect();
-      if (pillRect.height > 60 && !startedOnIcon) {
+      if (pillRect.width > 55 && !startedOnIcon) {
         pointerMoved = true;
         if (!current.enabled) {
           applyEnabled(true);
           call(on.toggle, true);
         }
-        const nextLevel = levelFromClientY(e.clientY);
+        const nextLevel = levelFromClientX(e.clientX);
         applyVocalLevel(nextLevel);
         call(on.vocalLevel, current.vocalLevel);
       }
@@ -313,7 +313,7 @@
 
     pill.addEventListener('pointermove', function (e) {
       if (!dragging) return;
-      if (Math.abs(e.clientY - pointerStartY) > 4) {
+      if (Math.abs(e.clientX - pointerStartX) > 4) {
         pointerMoved = true;
       }
       if (pointerMoved) {
@@ -321,7 +321,7 @@
           applyEnabled(true);
           call(on.toggle, true);
         }
-        const nextLevel = levelFromClientY(e.clientY);
+        const nextLevel = levelFromClientX(e.clientX);
         applyVocalLevel(nextLevel);
         call(on.vocalLevel, current.vocalLevel);
       }
@@ -392,8 +392,32 @@
       const target = mount || lastMount;
       if (!target || typeof target.appendChild !== 'function') return false;
       lastMount = target;
+
+      // On YouTube Music, look for the bottom-right lyrics control pill (the floating bar with 0.0s / sync / Romanize buttons)
+      if (root.classList.contains('vrx-music')) {
+        const all = document.querySelectorAll('ytmusic-player-page *');
+        let bestBar = null;
+        for (let i = 0; i < all.length; i++) {
+          const el = all[i];
+          if (el === root || root.contains(el)) continue;
+          const r = el.getBoundingClientRect();
+          // The floating lyrics action bar sits at the bottom-right of #side-panel (width ~120..360, height ~28..56)
+          if (r.width >= 90 && r.width <= 380 && r.height >= 26 && r.height <= 56 && r.left > window.innerWidth * 0.55 && r.bottom > window.innerHeight - 160 && r.bottom < window.innerHeight - 65) {
+            const cs = window.getComputedStyle(el);
+            if ((cs.display === 'flex' || cs.display === 'inline-flex') && el.children.length >= 2) {
+              bestBar = el;
+            }
+          }
+        }
+        if (bestBar) {
+          if (root.isConnected && root.parentNode === bestBar) return true;
+          bestBar.insertBefore(root, bestBar.firstChild);
+          return true;
+        }
+      }
+
       if (root.isConnected && root.parentNode === target) return true;
-      target.appendChild(root);
+      target.insertBefore(root, target.firstChild);
       return true;
     }
 

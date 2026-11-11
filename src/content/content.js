@@ -197,14 +197,15 @@
   };
   function findMountTarget() {
     if (isMusic) {
-      return document.querySelector('ytmusic-player-page #song-media-window')
+      return document.querySelector('ytmusic-player-page #side-panel')
+        || document.querySelector('ytmusic-player-page .side-panel')
         || document.querySelector('ytmusic-player-page #main-panel')
         || document.querySelector('ytmusic-player-page')
         || document.querySelector('ytmusic-app-layout');
     }
-    return document.querySelector('#movie_player')
-      || document.querySelector('.html5-video-player')
-      || document.querySelector('#below');
+    return document.querySelector('#movie_player .ytp-right-controls')
+      || document.querySelector('#movie_player')
+      || document.querySelector('.html5-video-player');
   }
   function findProgressBar() {
     return document.querySelector('#movie_player .ytp-progress-bar')
@@ -873,8 +874,11 @@
     if (isMusic) cmdHook({ t: 'ping' });
     const videoId = currentVideoId();
     if (location.href === lastHref && videoId === lastDetectedVideoId) {
-      // the panel's mount point can appear well after navigation on a slow load
-      if (videoId && !S.panel) mountUI();
+      // the panel's mount point can appear well after navigation on a slow load, or be detached by re-render
+      if (videoId) {
+        if (!S.panel) mountUI();
+        else { const m = findMountTarget(); if (m) S.panel.ensureMounted(m); }
+      }
       return;
     }
     lastHref = location.href;
