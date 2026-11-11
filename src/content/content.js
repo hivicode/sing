@@ -885,9 +885,13 @@
     lastDetectedVideoId = videoId;
     if (!videoId) { if (S.sessionActive) stopSession(); if (S.panel) { S.panel.destroy(); S.panel = null; } if (S.overlay) { S.overlay.destroy(); S.overlay = null; S.overlayBar = null; } S.videoId = null; return; }
     if (videoId !== S.videoId) {
+      const hadPreviousVideo = S.videoId !== null;
       if (S.sessionActive) stopSession();
       pendingClear();
       S.videoId = videoId; S.duration = null; S.engineState = null; S.durationRestarts = 0;
+      if (hadPreviousVideo && S.settings.enabled) {
+        saveSettings({ enabled: false });
+      }
     }
     // arm the page-world hook as early as possible: it then keeps the start of the audio while
     // the engine waits for the player to settle

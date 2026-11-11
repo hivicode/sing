@@ -235,10 +235,18 @@
     root.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     root.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
 
+    const isMusic = location.hostname === 'music.youtube.com';
+
     function updateFillVisual() {
       const pct = clamp(Math.round(current.vocalLevel * 100), 0, 100);
       const visualPct = current.enabled ? pct : 0;
-      fill.style.width = visualPct + '%';
+      if (isMusic) {
+        fill.style.height = visualPct + '%';
+        fill.style.width = '100%';
+      } else {
+        fill.style.width = visualPct + '%';
+        fill.style.height = '100%';
+      }
       pill.setAttribute('aria-valuenow', String(pct));
       root.classList.toggle('vrx-icon-on-white', current.enabled && visualPct >= 22);
     }
@@ -266,23 +274,27 @@
       if (settings.quality != null) current.quality = String(settings.quality);
     }
 
-    // Pointer interaction (horizontal slider):
-    // - Hovering expands the pill horizontally via CSS (:hover), or when dragging (.vrx-dragging).
-    // - Clicking when disabled turns it ON.
-    // - Clicking the left mic icon when enabled turns it OFF.
-    // - Dragging or clicking along the horizontal pill adjusts vocalLevel (and turns it ON if it was OFF).
-    let pointerStartX = 0;
+    // Pointer interaction:
+    // - On YouTube Music (isMusic = true): vertical slider expanding upward.
+    // - On YouTube (isMusic = false): horizontal slider expanding rightward.
+    let pointerStartCoord = 0;
     let pointerMoved = false;
     let startedOnIcon = false;
 
-    function levelFromClientX(clientX) {
+    function levelFromEvent(e) {
       const rect = pill.getBoundingClientRect();
-      if (rect.width <= 0) return current.vocalLevel;
-      const leftPad = 6;
-      const rightPad = 6;
-      const usable = Math.max(1, rect.width - leftPad - rightPad);
-      const rel = clamp(clientX - rect.left - leftPad, 0, usable);
-      return clamp(rel / usable, 0, 1);
+      const pad = 6;
+      if (isMusic) {
+        if (rect.height <= 0) return current.vocalLevel;
+        const usable = Math.max(1, rect.height - pad * 2);
+        const rel = clamp(rect.bottom - pad - e.clientY, 0, usable);
+        return clamp(rel / usable, 0, 1);
+      } else {
+        if (rect.width <= 0) return current.vocalLevel;
+        const usable = Math.max(1, rect.width - pad * 2);
+        const rel = clamp(e.clientX - rect.left - pad, 0, usable);
+        return clamp(rel / usable, 0, 1);
+      }
     }
 
     pill.addEventListener('pointerdown', function (e) {
@@ -292,20 +304,23 @@
       pill.setPointerCapture(e.pointerId);
       dragging = true;
       pointerMoved = false;
-      pointerStartX = e.clientX;
+      pointerStartCoord = isMusic ? e.clientY : e.clientX;
       const iconRect = iconWrap.getBoundingClientRect();
-      startedOnIcon = e.clientX >= iconRect.left && e.clientX <= iconRect.right;
+      startedOnIcon = isMusic
+        ? (e.clientY >= iconRect.top && e.clientY <= iconRect.bottom)
+        : (e.clientX >= iconRect.left && e.clientX <= iconRect.right);
       root.classList.add('vrx-dragging');
 
-      // If already expanded (on hover) and user clicks to the right of the icon on the slider track, immediately jump level
+      // If already expanded (on hover) and user clicks on the slider track away from the icon, immediately jump level
       const pillRect = pill.getBoundingClientRect();
-      if (pillRect.width > 55 && !startedOnIcon) {
+      const isExpanded = isMusic ? (pillRect.height > 55) : (pillRect.width > 55);
+      if (isExpanded && !startedOnIcon) {
         pointerMoved = true;
         if (!current.enabled) {
           applyEnabled(true);
           call(on.toggle, true);
         }
-        const nextLevel = levelFromClientX(e.clientX);
+        const nextLevel = levelFromEvent(e);
         applyVocalLevel(nextLevel);
         call(on.vocalLevel, current.vocalLevel);
       }
@@ -313,7 +328,8 @@
 
     pill.addEventListener('pointermove', function (e) {
       if (!dragging) return;
-      if (Math.abs(e.clientX - pointerStartX) > 4) {
+      const coord = isMusic ? e.clientY : e.clientX;
+      if (Math.abs(coord - pointerStartCoord) > 4) {
         pointerMoved = true;
       }
       if (pointerMoved) {
@@ -321,7 +337,7 @@
           applyEnabled(true);
           call(on.toggle, true);
         }
-        const nextLevel = levelFromClientX(e.clientX);
+        const nextLevel = levelFromEvent(e);
         applyVocalLevel(nextLevel);
         call(on.vocalLevel, current.vocalLevel);
       }
@@ -387,37 +403,83 @@
       }
     }
 
+    function isLyricsTabActive() {
+      // Check if the LYRICS tab is selected or the lyrics renderer is visible
+      const selectedTab = document.querySelector('ytmusic-player-page tp-yt-paper-tab.iron-selected, ytmusic-player-page tp-yt-paper-tab[aria-selected="true"]');
+      if (selectedTab) {
+        const text = (selectedTab.textContent || '').trim().toLowerCase();
+        if (text && !/lyric|lirik|가사|歌詞/.test(text)) {
+          // Verify whether the 2nd tab (index 1, which is always Lyrics in YTM) is selected
+          const tabs = document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab');
+          if (tabs.length >= 2 && tabs[1] !== selectedTab) return false;
+        }
+        return true;
+      }
+      const lyricsEl = document.querySelector('ytmusic-player-page ytmusic-description-shelf-renderer, ytmusic-player-page .lyrics-container, ytmusic-player-page #lyrics');
+      if (lyricsEl) {
+        const r = lyricsEl.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return true;
+      }
+      return false;
+    }
+
+    function unclipAncestors(node) {
+      let cur = node ? node.parentElement : null;
+      let depth = 0;
+      while (cur && depth < 6 && cur !== document.body && cur.tagName !== 'YTMUSIC-PLAYER-PAGE' && cur.id !== 'movie_player') {
+        if (cur.style) {
+          cur.style.setProperty('overflow', 'visible', 'important');
+          cur.style.setProperty('overflow-y', 'visible', 'important');
+          cur.style.setProperty('overflow-x', 'visible', 'important');
+          cur.style.setProperty('clip-path', 'none', 'important');
+          cur.style.setProperty('contain', 'none', 'important');
+        }
+        cur = cur.parentElement;
+        depth++;
+      }
+    }
+
     function ensureMounted(mount) {
       if (destroyed) return false;
       const target = mount || lastMount;
       if (!target || typeof target.appendChild !== 'function') return false;
       lastMount = target;
 
-      // On YouTube Music, look for the bottom-right lyrics control pill (the floating bar with 0.0s / sync / Romanize buttons)
+      // On YouTube Music, ONLY show the button when the LYRICS tab is active
       if (root.classList.contains('vrx-music')) {
+        const onLyrics = isLyricsTabActive();
+        root.classList.toggle('vrx-music-hidden', !onLyrics);
+        if (!onLyrics) return true;
+
         const all = document.querySelectorAll('ytmusic-player-page *');
         let bestBar = null;
         for (let i = 0; i < all.length; i++) {
           const el = all[i];
           if (el === root || root.contains(el)) continue;
           const r = el.getBoundingClientRect();
-          // The floating lyrics action bar sits at the bottom-right of #side-panel (width ~120..360, height ~28..56)
+          // The floating lyrics action bar sits at the bottom-right of #side-panel (width ~90..380, height ~26..56)
           if (r.width >= 90 && r.width <= 380 && r.height >= 26 && r.height <= 56 && r.left > window.innerWidth * 0.55 && r.bottom > window.innerHeight - 160 && r.bottom < window.innerHeight - 65) {
             const cs = window.getComputedStyle(el);
-            if ((cs.display === 'flex' || cs.display === 'inline-flex') && el.children.length >= 2) {
+            if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.visibility !== 'hidden' && cs.opacity !== '0' && el.children.length >= 2) {
               bestBar = el;
             }
           }
         }
         if (bestBar) {
-          if (root.isConnected && root.parentNode === bestBar) return true;
-          bestBar.insertBefore(root, bestBar.firstChild);
+          root.classList.remove('vrx-music-standalone');
+          if (!root.isConnected || root.parentNode !== bestBar) {
+            bestBar.insertBefore(root, bestBar.firstChild);
+          }
+          unclipAncestors(root);
           return true;
         }
+        root.classList.add('vrx-music-standalone');
       }
 
-      if (root.isConnected && root.parentNode === target) return true;
-      target.insertBefore(root, target.firstChild);
+      if (!root.isConnected || root.parentNode !== target) {
+        target.insertBefore(root, target.firstChild);
+      }
+      unclipAncestors(root);
       return true;
     }
 
