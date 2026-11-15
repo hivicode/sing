@@ -41,7 +41,7 @@
    "name": "Sing",
    "permissions": [ "offscreen", "storage" ],
    "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "0.1.4",
+   "version": "1.0",
    "web_accessible_resources": [ {
       "matches": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
       "resources": [ "src/content/ui.css" ]
