@@ -1,5 +1,3 @@
-// Range-list helpers shared by content scripts (classic script) and the offscreen page.
-// A range list is a sorted array of [start, end) pairs (numbers), non-overlapping.
 (function (root) {
   function normalize(ranges) {
     const sorted = ranges.filter((r) => r && r[1] > r[0]).slice().sort((a, b) => a[0] - b[0]);
@@ -21,7 +19,6 @@
     for (const r of ranges) if (x >= r[0] && x < r[1]) return true;
     return false;
   }
-  /** First uncovered point >= from, or null when everything up to `limit` is covered. */
   function firstGap(ranges, from, limit) {
     let p = from;
     for (const r of ranges) {
@@ -32,7 +29,6 @@
     }
     return p >= limit ? null : p;
   }
-  /** Convert a block bitmap (Uint8Array, one byte per block) into a range list in seconds. */
   function fromBitmap(bitmap, blockSize, sampleRate, totalSamples) {
     const out = [];
     let start = -1;

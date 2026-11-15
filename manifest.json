@@ -1,49 +1,84 @@
 {
-   "action": {
-      "default_popup": "popup.html",
-      "default_title": "Sing"
-   },
-   "background": {
-      "service_worker": "src/background.js"
-   },
-   "content_scripts": [ {
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sing"
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
       "all_frames": true,
-      "js": [ "src/content/hook.js" ],
-      "matches": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
+      "js": [
+        "src/content/hook.js"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://www.youtube-nocookie.com/*",
+        "https://music.youtube.com/*"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
-   }, {
+    },
+    {
       "all_frames": true,
-      "css": [ "src/content/ui.css" ],
-      "js": [ "src/shared/ranges.js", "src/shared/gate.js", "src/shared/base64.js", "src/content/ui.js", "src/content/content.js" ],
-      "matches": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
+      "css": [
+        "src/content/ui.css"
+      ],
+      "js": [
+        "src/shared/ranges.js",
+        "src/shared/gate.js",
+        "src/shared/base64.js",
+        "src/content/ui.js",
+        "src/content/content.js"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://www.youtube-nocookie.com/*",
+        "https://music.youtube.com/*"
+      ],
       "run_at": "document_start"
-   } ],
-   "content_security_policy": {
-      "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-   },
-   "cross_origin_embedder_policy": {
-      "value": "require-corp"
-   },
-   "cross_origin_opener_policy": {
-      "value": "same-origin"
-   },
-   "description": "Sing for YouTube and YouTube Music.",
-   "host_permissions": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
-   "icons": {
-      "128": "icons/icon128.png",
-      "16": "icons/icon16.png",
-      "48": "icons/icon48.png"
-   },
-   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuHpvrbFr8VeJ6RpTB8E/6OIW2WXN+Jj45cQcA59wbHCh08OZyiuHPx+gYIgRtVWkMj+4ZTMHzL+F9tCrxYB5pNtIbV9k6gxjNMxNSPPVmFlqzKuICHr1iBRDh4wq0r6+w5IpWN3xsfc2s1f17rQ/Ni/QzVerEcKv3mROKpxYpmDsL7f7oC9/tN6jejLN1IGBE4T8/VlbDBDuqhpiAAivshF9gh9QBB7RurlOVS36EVxV2lhdXgWwqkdnhwhe71tw0pPxPJ3KYiy8aXytV1ZUrr/wA+BJjWfKZ4A7hzqPEe2nAj1agBNcuZk0KtnIfYmyTS2jweNwvbQvaZCPlbe5qQIDAQAB",
-   "manifest_version": 3,
-   "minimum_chrome_version": "124",
-   "name": "Sing",
-   "permissions": [ "offscreen", "storage" ],
-   "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "1.0",
-   "web_accessible_resources": [ {
-      "matches": [ "https://www.youtube.com/*", "https://www.youtube-nocookie.com/*", "https://music.youtube.com/*" ],
-      "resources": [ "src/content/ui.css" ]
-   } ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "description": "Sing for YouTube and YouTube Music.",
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://www.youtube-nocookie.com/*",
+    "https://music.youtube.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "manifest_version": 3,
+  "minimum_chrome_version": "124",
+  "name": "Sing",
+  "permissions": [
+    "offscreen",
+    "storage"
+  ],
+  "update_url": "https://clients2.google.com/service/update2/crx",
+  "version": "1.0",
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://www.youtube-nocookie.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "resources": [
+        "src/content/ui.css"
+      ]
+    }
+  ]
 }

@@ -1,9 +1,3 @@
-/*
- * Sing — Apple Music Sing UI module (classic content script).
- *
- * Exposes:
- *   globalThis.VRX_UI = { createPanel, createSeekbarOverlay, formatTime }
- */
 (function () {
   'use strict';
 
@@ -133,10 +127,6 @@
     return { update: update };
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Apple Music Sing icon: tilted microphone with 3 4-point sparkles   */
-  /* ------------------------------------------------------------------ */
-
   function createSingIcon() {
     const node = svg('svg', {
       class: 'vrx-sing-icon',
@@ -147,7 +137,6 @@
       focusable: 'false'
     });
 
-    // 4-point sparkles (top-left, bottom-right large, bottom-center small)
     node.appendChild(svg('path', {
       fill: 'currentColor',
       d: 'M7 4.2 L7.75 6.45 L10 7.2 L7.75 7.95 L7 10.2 L6.25 7.95 L4 7.2 L6.25 6.45 Z'
@@ -161,21 +150,17 @@
       d: 'M11.6 16.8 L12.1 18.3 L13.6 18.8 L12.1 19.3 L11.6 20.8 L11.1 19.3 L9.6 18.8 L11.1 18.3 Z'
     }));
 
-    // Tilted microphone rotated 45 deg around center (12, 12)
     const micGroup = svg('g', {
       transform: 'rotate(45 12 12)'
     });
-    // Microphone head (top dome)
     micGroup.appendChild(svg('path', {
       fill: 'currentColor',
       d: 'M9.2 6.8 a2.8 2.8 0 0 1 5.6 0 Z'
     }));
-    // Microphone head (bottom collar below band gap)
     micGroup.appendChild(svg('path', {
       fill: 'currentColor',
       d: 'M9.3 8.1 h5.4 a2.7 2.2 0 0 1 -5.4 0 Z'
     }));
-    // Microphone handle body (hollow outline with rounded tip)
     micGroup.appendChild(svg('rect', {
       x: '10.6',
       y: '10.1',
@@ -186,7 +171,6 @@
       stroke: 'currentColor',
       'stroke-width': '1.6'
     }));
-    // Bottom connector stub
     micGroup.appendChild(svg('path', {
       d: 'M12 17.6 v1.7',
       stroke: 'currentColor',
@@ -197,10 +181,6 @@
     node.appendChild(micGroup);
     return node;
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Apple Music Sing Button & Vertical Slider Widget                   */
-  /* ------------------------------------------------------------------ */
 
   function createPanel(options) {
     const opts = options || {};
@@ -229,7 +209,6 @@
     pill.append(fill, iconWrap);
     root.appendChild(pill);
 
-    // Prevent clicks/drags from bubbling to YouTube's video player (which would pause/play video)
     root.addEventListener('click', function (e) { e.stopPropagation(); });
     root.addEventListener('dblclick', function (e) { e.stopPropagation(); });
     root.addEventListener('mousedown', function (e) { e.stopPropagation(); });
@@ -274,9 +253,6 @@
       if (settings.quality != null) current.quality = String(settings.quality);
     }
 
-    // Pointer interaction:
-    // - On YouTube Music (isMusic = true): vertical slider expanding upward.
-    // - On YouTube (isMusic = false): horizontal slider expanding rightward.
     let pointerStartCoord = 0;
     let pointerMoved = false;
     let startedOnIcon = false;
@@ -311,7 +287,6 @@
         : (e.clientX >= iconRect.left && e.clientX <= iconRect.right);
       root.classList.add('vrx-dragging');
 
-      // If already expanded (on hover) and user clicks on the slider track away from the icon, immediately jump level
       const pillRect = pill.getBoundingClientRect();
       const isExpanded = isMusic ? (pillRect.height > 55) : (pillRect.width > 55);
       if (isExpanded && !startedOnIcon) {
@@ -350,12 +325,10 @@
       try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
 
       if (!pointerMoved) {
-        // Simple click without dragging
         if (!current.enabled) {
           applyEnabled(true);
           call(on.toggle, true);
         } else {
-          // Clicking while enabled toggles Sing OFF
           applyEnabled(false);
           call(on.toggle, false);
         }
@@ -365,7 +338,6 @@
     pill.addEventListener('pointerup', endPointer);
     pill.addEventListener('pointercancel', endPointer);
 
-    // Mouse wheel support on the pill to fine-tune vocal level when hovered
     pill.addEventListener('wheel', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -404,12 +376,14 @@
     }
 
     function isLyricsTabActive() {
-      // Check if the LYRICS tab is selected or the lyrics renderer is visible
+      const nsLyrics = document.getElementById('lyrics-plus-container');
+      if (nsLyrics && (nsLyrics.classList.contains('is-visible') || nsLyrics.style.display === 'block')) {
+        return true;
+      }
       const selectedTab = document.querySelector('ytmusic-player-page tp-yt-paper-tab.iron-selected, ytmusic-player-page tp-yt-paper-tab[aria-selected="true"]');
       if (selectedTab) {
         const text = (selectedTab.textContent || '').trim().toLowerCase();
         if (text && !/lyric|lirik|가사|歌詞/.test(text)) {
-          // Verify whether the 2nd tab (index 1, which is always Lyrics in YTM) is selected
           const tabs = document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab');
           if (tabs.length >= 2 && tabs[1] !== selectedTab) return false;
         }
@@ -445,22 +419,33 @@
       if (!target || typeof target.appendChild !== 'function') return false;
       lastMount = target;
 
-      // On YouTube Music, ONLY show the button when the LYRICS tab is active
       if (root.classList.contains('vrx-music')) {
+        const nsWrapper = document.getElementById('lyrics-plus-buttons-wrapper');
+        if (nsWrapper) {
+          root.classList.remove('vrx-music-hidden');
+          root.classList.remove('vrx-music-standalone');
+          root.classList.add('vrx-newsync-btn');
+          if (!root.isConnected || root.parentNode !== nsWrapper) {
+            nsWrapper.insertBefore(root, nsWrapper.firstChild);
+          }
+          unclipAncestors(root);
+          return true;
+        }
+        root.classList.remove('vrx-newsync-btn');
+
         const onLyrics = isLyricsTabActive();
         root.classList.toggle('vrx-music-hidden', !onLyrics);
         if (!onLyrics) return true;
 
-        const all = document.querySelectorAll('ytmusic-player-page *');
+        const all = document.querySelectorAll('ytmusic-player-page *, ytmusic-app-layout *');
         let bestBar = null;
         for (let i = 0; i < all.length; i++) {
           const el = all[i];
           if (el === root || root.contains(el)) continue;
           const r = el.getBoundingClientRect();
-          // The floating lyrics action bar sits at the bottom-right of #side-panel (width ~90..380, height ~26..56)
-          if (r.width >= 90 && r.width <= 380 && r.height >= 26 && r.height <= 56 && r.left > window.innerWidth * 0.55 && r.bottom > window.innerHeight - 160 && r.bottom < window.innerHeight - 65) {
+          if (r.width >= 36 && r.width <= 380 && r.height >= 26 && r.height <= 56 && r.left > window.innerWidth * 0.55 && r.bottom > window.innerHeight - 180 && r.bottom < window.innerHeight - 50) {
             const cs = window.getComputedStyle(el);
-            if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.visibility !== 'hidden' && cs.opacity !== '0' && el.children.length >= 2) {
+            if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.visibility !== 'hidden' && cs.opacity !== '0' && el.children.length >= 1) {
               bestBar = el;
             }
           }
@@ -503,10 +488,6 @@
       destroy: destroy
     };
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Seek bar overlay (inside YouTube's .ytp-progress-bar)              */
-  /* ------------------------------------------------------------------ */
 
   function createSeekbarOverlay(progressBar) {
     const root = el('div', 'vrx-seek-overlay');

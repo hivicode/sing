@@ -47,6 +47,89 @@
   overflow: visible !important;
 }
 
+/* When mounted inside NewSync's #lyrics-plus-buttons-wrapper, match NewSync's 40x40 glassmorphic style */
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn {
+  width: 40px !important;
+  height: 40px !important;
+  margin: 0 !important;
+}
+
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music .vrx-sing-pill,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn .vrx-sing-pill {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  border: none !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.15) !important;
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    border 0.25s ease,
+    transform 0.25s ease !important;
+}
+
+/* Expanded slider track matching NewSync's glassmorphic dropdowns & hover buttons */
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music:hover .vrx-sing-pill,
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music.vrx-dragging .vrx-sing-pill,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn:hover .vrx-sing-pill,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn.vrx-dragging .vrx-sing-pill {
+  width: 40px !important;
+  height: 132px !important;
+  border-radius: 12px !important;
+  background: rgba(30, 30, 30, 0.45) !important;
+  backdrop-filter: blur(30px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Translucent glassmorphic slider fill matching NewSync without any horizontal top line */
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music .vrx-sing-fill,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn .vrx-sing-fill {
+  background: rgba(255, 255, 255, 0.25) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* When enabled and collapsed inside NewSync, give a glowing glassmorphic active button state */
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music.vrx-enabled:not(:hover):not(.vrx-dragging) .vrx-sing-pill,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn.vrx-enabled:not(:hover):not(.vrx-dragging) .vrx-sing-pill {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25), inset 0 0 12px rgba(255, 255, 255, 0.12) !important;
+}
+
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music .vrx-sing-icon-wrap,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn .vrx-sing-icon-wrap {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+/* Keep the icon crisp white in NewSync style (matching NewSync's #fff / rgba(255,255,255,0.9) icons) */
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music .vrx-sing-icon,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn .vrx-sing-icon {
+  color: rgba(255, 255, 255, 0.9) !important;
+  filter: none !important;
+}
+
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music:hover .vrx-sing-icon,
+#lyrics-plus-buttons-wrapper > .vrx-sing-widget.vrx-music.vrx-enabled .vrx-sing-icon,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn:hover .vrx-sing-icon,
+.vrx-sing-widget.vrx-music.vrx-newsync-btn.vrx-enabled .vrx-sing-icon {
+  color: #ffffff !important;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.35)) !important;
+}
+
 /* Fallback if mounted inside #side-panel when the floating lyrics pill isn't open (e.g. UP NEXT / RELATED tabs) */
 ytmusic-player-page #side-panel,
 ytmusic-player-page .side-panel {

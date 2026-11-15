@@ -1,27 +1,19 @@
-// Module worker: runs the MDX-Net separation model with ONNX Runtime Web (WebGPU when
-// available, multi-threaded WebAssembly otherwise) over the shared mixture store and writes
-// the instrumental into the shared instrumental store, block by block, as chunks finalise.
 import * as ort from '../../vendor/ort/ort.min.mjs';
 import { STFT } from '../dsp/stft.js';
 import { MdxGrid, MdxAccumulator } from '../dsp/mdx.js';
 import { OutputChecker, isAudible, energy } from '../dsp/output-check.js';
 
 ort.env.wasm.wasmPaths = new URL('../../vendor/ort/', import.meta.url).href;
-// leave cores for the page: saturating the CPU makes YouTube's player stall and complain
-ort.env.wasm.numThreads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+ort.env.wasm.numThreads = Math.max(1, Math.min(2, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
 ort.env.wasm.proxy = false;
 
-// Once the processed audio runs this far ahead of the listener, the job goes easy on the GPU/CPU
-// while the video is playing: every chunk is followed by a pause as long as its own processing
-// took (half duty), so the video's own decoding and compositing are not starved. Not playing,
-// or not yet this far ahead: full speed.
-const PACE_AHEAD_SECONDS = 30;
-const PACE_IDLE_RATIO = 1;
+const PACE_AHEAD_SECONDS = 12;
+const PACE_IDLE_RATIO = 1.5;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const sessions = new Map(); // modelId -> { session, backend, spec }
+const sessions = new Map();
 let registry = null;
-let forceWasm = false; // the offscreen document decided WebGPU is not working out here
+let forceWasm = false;
 let job = null;
 const post = (m) => self.postMessage(m);
 
@@ -60,16 +52,11 @@ async function getSession(modelId) {
     }
   }
   if (!session) session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-  // one checker per model session: a recycled buffer can come from any earlier run of it
   const entry = { session, backend, spec, inputName: session.inputNames[0], outputName: session.outputNames[0], checker: new OutputChecker(backend) };
   sessions.set(modelId, entry);
   return entry;
 }
 
-// A GPU short of memory can fail without a word (see ../dsp/output-check.js). Before a backend's
-// first chunk it is tried on a test signal, and every chunk's results are checked before any of
-// it is stored. A failure is an error, which the engine answers by retrying, then by switching
-// to WebAssembly; nothing of a failed chunk ever turns green.
 async function probeBackend(entry, grid, stft) {
   const { session, spec, inputName, outputName, backend, checker } = entry;
   const T = spec.dimT, dimF = spec.dimF;
@@ -100,7 +87,7 @@ function startJob(m) {
   };
   job = j;
   j.done = (async () => {
-    if (prev) { prev.cancelled = true; prev.wake(); try { await prev.done; } catch (e) { /* ignore */ } }
+    if (prev) { prev.cancelled = true; prev.wake(); try { await prev.done; } catch (e) {  } }
     if (j.cancelled) { post({ type: 'cancelled', jobId: j.id }); return; }
     try { await runJob(j, m); }
     catch (e) { post({ type: 'error', jobId: j.id, message: String(e && e.message || e) }); }
@@ -137,7 +124,6 @@ async function runJob(j, m) {
       Atomics.store(instReady, b, 1);
     },
   });
-  // chunks whose blocks are all already final (cache or an earlier run) need no work
   for (let k = 0; k < grid.numChunks; k++) {
     const rng = grid.blocksOfChunk(k);
     let all = true;
@@ -158,19 +144,16 @@ async function runJob(j, m) {
     return -1;
   };
   const pickChunk = () => {
-    // 1. the chunks under (and just after) the listener's position, so what is playing gets done first
     if (j.priorityBlock != null) {
       const pb = Math.max(0, Math.min(grid.numBlocks - 1, j.priorityBlock | 0));
       const [kmin, kmax] = grid.chunksCoveringBlock(pb);
       for (let k = kmin; k <= Math.min(grid.numChunks - 1, kmax + 1); k++) if (!acc.processed[k] && mixReadyForChunk(k)) return k;
     }
-    // 2. otherwise strictly from the start of the video
     const k = tryFrom(0);
     if (k >= 0) return k;
-    return acc.nextUnprocessed(0) >= 0 ? -2 : -1; // -2: wait for more decoded audio
+    return acc.nextUnprocessed(0) >= 0 ? -2 : -1;
   };
 
-  // seconds of final audio from the listener's position onwards (capped: only "far enough" matters)
   const aheadSeconds = () => {
     if (j.priorityBlock == null) return Infinity;
     const cap = Math.ceil((PACE_AHEAD_SECONDS * 44100) / bs) + 1;
@@ -210,11 +193,12 @@ async function runJob(j, m) {
     let outData = r1[outputName].data;
     checker.output(in1, outData, audible);
     if (specNeg) {
+      await sleep(Math.min(250, Math.max(25, (performance.now() - t0) * 0.25)));
       for (let i = 0; i < specBuf.length; i++) specNeg[i] = -specBuf[i];
       const in2 = checker.input(specNeg);
       const r2 = await session.run({ [inputName]: new ort.Tensor('float32', specNeg, dims) });
       const d2 = r2[outputName].data;
-      checker.output(in2, d2, audible); // the first pass's result read back here would cancel it to silence
+      checker.output(in2, d2, audible);
       const merged = new Float32Array(outData.length);
       for (let i = 0; i < merged.length; i++) merged[i] = 0.5 * outData[i] - 0.5 * d2[i];
       outData = merged;
@@ -227,7 +211,13 @@ async function runJob(j, m) {
     const inst = (grid.step / 44100) / Math.max(dt, 1e-3);
     speed = speed == null ? inst : speed * 0.7 + inst * 0.3;
     progress(false);
-    if (j.playing && !j.cancelled && aheadSeconds() >= PACE_AHEAD_SECONDS) await sleep(Math.min(2000, dt * 1000 * PACE_IDLE_RATIO));
+    if (!j.cancelled) {
+      if (aheadSeconds() >= PACE_AHEAD_SECONDS) {
+        await sleep(Math.min(2500, Math.max(80, dt * 1000 * PACE_IDLE_RATIO)));
+      } else {
+        await sleep(Math.min(500, Math.max(40, dt * 1000 * 0.35)));
+      }
+    }
   }
   progress(true);
   post({ type: j.cancelled ? 'cancelled' : 'done', jobId: j.id, complete: acc.finalCount === grid.numBlocks });

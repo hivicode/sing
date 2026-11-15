@@ -1,13 +1,3 @@
-// IndexedDB cache for decoded mixtures and processed instrumentals, so revisiting a video
-// (or reloading the page) does not repeat capture or separation. Values are Int16 PCM.
-//
-// Two object stores: `tracks` holds the audio records (hundreds of megabytes each), `meta` holds
-// one small { key, bytes, updatedAt } per track. Eviction and stats read `meta` only; reading the
-// audio records just to sum their sizes pulled the whole cache into memory after every save.
-//
-// The PCM arrays are stored as Blobs. Chrome refuses to serialize an IndexedDB value above about
-// 127 MB, which the mixture of any video longer than some twelve minutes exceeds, so those saves
-// failed -- quietly, after copying the whole track -- every time. Blobs are stored by reference.
 const DB_NAME = 'vrx-cache';
 const DB_VERSION = 2;
 const STORE = 'tracks';
@@ -38,11 +28,10 @@ export class TrackCache {
       req.onerror = () => reject(req.error);
       req.onblocked = () => reject(new Error('cache database is open elsewhere'));
     });
-    this.dbPromise.catch(() => { this.dbPromise = null; }); // a failed open is retried next time
+    this.dbPromise.catch(() => { this.dbPromise = null; });
     return this.dbPromise;
   }
 
-  /** Runs fn(tx) in one transaction over `stores`; resolves with fn's request result (or return value) once the transaction completes. */
   async _tx(mode, stores, fn) {
     const db = await this.open();
     return new Promise((resolve, reject) => {
@@ -71,10 +60,9 @@ export class TrackCache {
         const r = meta.get(key);
         r.onsuccess = () => { if (r.result) { r.result.updatedAt = Date.now(); meta.put(r.result); } };
       });
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   }
 
-  /** record: plain object with ArrayBuffer fields; `bytes` must be set by the caller. */
   async save(record) {
     record.updatedAt = Date.now();
     try {
@@ -94,7 +82,7 @@ export class TrackCache {
     let total = 0;
     for (const m of metas) total += m.bytes || 0;
     if (total <= limitBytes) return;
-    metas.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)); // oldest first
+    metas.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
     for (const m of metas) {
       if (total <= limitBytes) break;
       await this._delete(m.key);
@@ -106,14 +94,13 @@ export class TrackCache {
     return this._tx('readwrite', [STORE, META], (tx) => { tx.objectStore(STORE).delete(key); tx.objectStore(META).delete(key); });
   }
 
-  /** Delete every record whose key does not start with the current version prefix. */
   async purgeOtherVersions(prefix) {
     try {
       const all = await this._tx('readonly', [STORE], (tx) => tx.objectStore(STORE).getAllKeys());
       const stale = (all || []).filter((k) => typeof k === 'string' && !k.startsWith(prefix));
       for (const k of stale) await this._delete(k);
       if (stale.length) console.info('[Sing] dropped', stale.length, 'cached tracks from an older version');
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   }
 
   async clear() {

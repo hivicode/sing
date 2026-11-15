@@ -1,9 +1,6 @@
-// Shared PCM stores for one video: mixture and instrumental as Int16 with 3.5 dB headroom,
-// plus per-block readiness bitmaps. Everything lives in SharedArrayBuffers so the separator
-// worker and the playback AudioWorklet read/write them without copies.
 export const SAMPLE_RATE = 44100;
 export const BLOCK_SIZE = 1024;
-export const INT16_SCALE = 21845; // 32767 / 1.5
+export const INT16_SCALE = 21845;
 
 export class TrackBuffers {
   constructor(totalSamples) {
@@ -28,7 +25,6 @@ export class TrackBuffers {
     };
   }
 
-  /** Copy float samples into the mixture store at sample offset `at`. */
   writeMixture(at, left, right) {
     const s = INT16_SCALE, n = left.length;
     const L = this.mixL, Rr = this.mixR;
@@ -41,18 +37,13 @@ export class TrackBuffers {
     }
   }
 
-  /** Mark blocks fully inside [startSample, endSample) as decoded. */
   markMixReady(startSample, endSample) {
     const b0 = Math.ceil(startSample / BLOCK_SIZE);
-    let b1 = Math.floor(endSample / BLOCK_SIZE); // exclusive block index
+    let b1 = Math.floor(endSample / BLOCK_SIZE);
     if (endSample >= this.totalSamples) b1 = this.numBlocks;
     for (let b = b0; b < b1; b++) Atomics.store(this.mixReady, b, 1);
   }
 
-  /**
-   * Recompute readiness for every block touching [startSample, endSample) from the union of
-   * decoded ranges, so blocks straddling two decode windows become ready once both are in.
-   */
   syncMixReady(ranges, startSample, endSample) {
     const b0 = Math.max(0, Math.floor(startSample / BLOCK_SIZE) - 1);
     const b1 = Math.min(this.numBlocks - 1, Math.floor(Math.max(0, endSample - 1) / BLOCK_SIZE) + 1);
@@ -60,7 +51,7 @@ export class TrackBuffers {
       const s = b * BLOCK_SIZE, e = Math.min(this.totalSamples, s + BLOCK_SIZE);
       let covered = 0;
       for (const r of ranges) { if (r[0] <= s && r[1] >= e) { covered = 1; break; } if (r[0] > s) break; }
-      Atomics.store(this.mixReady, b, covered); // after the samples: a reader that sees the flag sees them
+      Atomics.store(this.mixReady, b, covered);
     }
   }
 
@@ -71,10 +62,6 @@ export class TrackBuffers {
     return true;
   }
 
-  /**
-   * True when every block in the range can be played through our engine: either the mixture is
-   * decoded, or the instrumental for it is known (a cached instrumental plays on its own).
-   */
   isPlayable(startSample, endSample) {
     const b0 = Math.max(0, Math.floor(startSample / BLOCK_SIZE));
     const b1 = Math.min(this.numBlocks - 1, Math.floor((endSample - 1) / BLOCK_SIZE));
@@ -84,7 +71,6 @@ export class TrackBuffers {
 
   countReady(bitmap) { let n = 0; for (let i = 0; i < bitmap.length; i++) n += bitmap[i]; return n; }
 
-  /** Restore from a cache record. */
   restore(record) {
     if (record.totalSamples !== this.totalSamples) return false;
     this.mixL.set(new Int16Array(record.mixL)); this.mixR.set(new Int16Array(record.mixR));
@@ -93,7 +79,6 @@ export class TrackBuffers {
     return true;
   }
 
-  /** Plain-ArrayBuffer copies for IndexedDB. */
   snapshot() {
     const copy = (a) => { const out = new a.constructor(a.length); out.set(a); return out.buffer; };
     return { mixL: copy(this.mixL), mixR: copy(this.mixR), instL: copy(this.instL), instR: copy(this.instR), mixReady: copy(this.mixReady), instReady: copy(this.instReady) };

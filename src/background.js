@@ -1,7 +1,3 @@
-// Service worker: owns the offscreen document that hosts the audio engine.
-// Everything else (capture, decoding, separation, playback) happens in the
-// offscreen document or in the YouTube tab's content scripts.
-
 const OFFSCREEN_URL = 'offscreen.html';
 let creating = null;
 
@@ -18,12 +14,9 @@ async function ensureOffscreenDocument() {
   if (!creating) {
     creating = chrome.offscreen.createDocument({
       url: OFFSCREEN_URL,
-      // WORKERS/BLOBS keep the document alive indefinitely (AUDIO_PLAYBACK alone would be
-      // closed after 30 s of silence, which would drop the in-memory session cache).
       reasons: ['WORKERS', 'BLOBS'],
       justification: 'Runs the on-device vocal separation model and plays the processed audio in sync with the video.',
     }).catch((e) => {
-      // Another caller may have created it in the meantime.
       if (!String(e).includes('Only a single offscreen document')) throw e;
     }).finally(() => { creating = null; });
   }
@@ -34,7 +27,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'ensure-offscreen') {
     ensureOffscreenDocument().then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String(e) }));
-    return true; // async response
+    return true;
   }
   if (msg.type === 'close-offscreen') {
     chrome.offscreen.closeDocument().then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String(e) }));
@@ -42,9 +35,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
-// Helper tabs (fallback when the hidden iframe cannot play): opened muted in the background,
-// tracked per opener tab so they never outlive the YouTube tab that asked for them.
-const helperTabs = new Map(); // helperTabId -> openerTabId
+const helperTabs = new Map();
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return;
@@ -53,7 +44,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.tabs.create({ url: msg.url, active: false, index: opener ? opener.index + 1 : undefined, windowId: opener ? opener.windowId : undefined })
       .then(async (tab) => {
         helperTabs.set(tab.id, opener ? opener.id : null);
-        try { await chrome.tabs.update(tab.id, { muted: true }); } catch (e) { /* ignore */ }
+        try { await chrome.tabs.update(tab.id, { muted: true }); } catch (e) {  }
         sendResponse({ ok: true, tabId: tab.id });
       }, (e) => sendResponse({ ok: false, error: String(e) }));
     return true;
@@ -72,8 +63,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   }
 });
 
-// The offscreen document has no chrome.storage of its own. Hand settings changes over so a
-// session whose controller is already gone still hears that the feature was switched off.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.settings) return;
   chrome.runtime.sendMessage({ type: 'global-settings', settings: changes.settings.newValue || {} }).catch(() => {});

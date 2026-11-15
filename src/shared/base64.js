@@ -1,5 +1,3 @@
-// Fast-enough base64 for shipping captured media bytes through chrome.runtime ports
-// (which only carry JSON). Classic script; exposes VRX.b64.
 (function (root) {
   function encode(u8) {
     let s = '';
