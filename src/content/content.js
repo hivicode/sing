@@ -390,7 +390,7 @@
     if (!alive()) return;
     if (duration === 'live') { failSession('Live streams are not supported.'); return; }
     if (!duration) { failSession('The video duration is not available.'); return; }
-    if (duration > 60 * 60) { failSession('Videos longer than 60 minutes are not supported (memory).'); return; }
+    if (!Number.isFinite(duration) || duration <= 0) { return; }
     if (mseInWorker(video)) { failSession(MSE_WORKER_MESSAGE); return; }
     S.duration = duration;
     S.preflight = null;

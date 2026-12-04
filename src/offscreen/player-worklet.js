@@ -55,8 +55,7 @@ class VrxPlayerProcessor extends AudioWorkletProcessor {
         break;
       }
       case 'buffers': {
-        this.local = null;
-        this.timeline.playing = false;
+        this.resetAudioState();
         if (!m.mixL) { this.buffers = null; break; }
         this.buffers = {
           total: m.totalSamples, blockSize: m.blockSize, numBlocks: Math.ceil(m.totalSamples / m.blockSize), inv: 1 / m.scale,
@@ -67,9 +66,24 @@ class VrxPlayerProcessor extends AudioWorkletProcessor {
       }
       case 'sync': this.applySync(m); break;
       case 'params': Object.assign(this.params, m.params); break;
-      case 'clear': this.buffers = null; this.timeline.playing = false; break;
+      case 'clear': this.buffers = null; this.resetAudioState(); break;
       default: break;
     }
+  }
+
+  resetAudioState() {
+    this.local = null;
+    this.timeline.playing = false;
+    this.snapFrom = null;
+    this.snapProgress = 0;
+    this.envelope = 0;
+    this.stretchMix = 0;
+    this.tmpL.fill(0);
+    this.tmpR.fill(0);
+    this.tmp2L.fill(0);
+    this.tmp2R.fill(0);
+    if (this.histL) this.histL.fill(0);
+    if (this.histR) this.histR.fill(0);
   }
 
   ensureLocal() {

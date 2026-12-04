@@ -72,7 +72,6 @@ export class TrackCache {
         tx.objectStore(STORE).put(stored);
         tx.objectStore(META).put({ key: record.key, bytes: record.bytes || 0, updatedAt: record.updatedAt });
       });
-      await this.evict();
       return true;
     } catch (e) { console.warn('[Sing] cache save failed', e); return false; }
   }
